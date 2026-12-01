@@ -28,6 +28,8 @@ import {
 import { Link } from "wouter";
 import { getVersionString } from "@/lib/version";
 import { DistributionSettings } from "@/components/distribution-settings";
+import { EditionPreferences } from "@/components/EditionPreferences";
+import { CarFeedCard } from "@/components/CarFeedCard";
 import { TtsQuotaStatus } from "@/components/tts-quota-status";
 import { LlmUsageStats } from "@/components/llm-usage-stats";
 import { Card } from "@/components/ui/card";
@@ -64,6 +66,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 
+// Free and Plus for new sign-ups; legacy tiers stay so existing subscribers see their plan.
 const pricingTiers = [
   {
     name: "Free",
@@ -77,6 +80,19 @@ const pricingTiers = [
     plan: "free",
     ctaText: "Current Plan",
     badge: null,
+  },
+  {
+    name: "Plus",
+    price: SUBSCRIPTION_PLANS.plus.price,
+    credits: SUBSCRIPTION_PLANS.plus.credits,
+    hours: `${SUBSCRIPTION_PLANS.plus.personalMinutesPerDay} min/day`,
+    hoursNumeric: 10,
+    description: "Your own daily brief and Teach Me",
+    features: SUBSCRIPTION_PLANS.plus.features,
+    highlighted: true,
+    plan: "plus",
+    ctaText: "Get Plus",
+    badge: "For the commute",
   },
   {
     name: "Starter",
@@ -777,6 +793,10 @@ export default function Settings() {
                   />
                 </div>
               </Card>
+
+              {/* Daily editions and the private car feed (signed-in users) */}
+              {user && <EditionPreferences />}
+              {user && <CarFeedCard />}
 
               {/* Location Settings */}
               <Card className="divide-y divide-border/50" data-testid="card-location-settings">

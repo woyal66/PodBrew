@@ -38,6 +38,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { PodcastCard } from "@/components/podcast-card";
+import { TodaysEditions } from "@/components/TodaysEditions";
 import { TrendingTopicsPanel } from "@/components/TrendingTopicsPanel";
 import {
   TEMPLATE_CATEGORIES,
@@ -659,6 +660,7 @@ export default function ListenHome() {
         <meta name="twitter:description" content="Explore AI-generated podcasts on trending topics. Studio-quality audio with 30+ AI voices." />
       </Helmet>
       <h1 className="sr-only">Discover AI-Generated Podcasts</h1>
+      <TodaysEditions />
       <div className="space-y-4">
         <div className="flex flex-col sm:flex-row gap-3">
           <div className="relative flex-1">

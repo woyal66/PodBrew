@@ -7,7 +7,7 @@ import { generatePodcastLegacy as generatePodcast } from "./podcast/simpleGenera
 import { generateOrGetCoverArt, generatePlaylistCoverArt } from "./services/CoverArtCache";
 import { ObjectStorageService } from "./objectStorage";
 import { z } from "zod";
-import { voiceIdSchema, voiceQualitySchema, VOICE_QUALITY_TIERS, voices, MUSIC_STYLE_IDS, type TimeFrame, type MusicStyleId, type SyllabusEpisode, type PodcastEngagement, type EnrichedPodcast, type GeneratedPodcast } from "@shared/schema";
+import { voiceIdSchema, voiceQualitySchema, VOICE_QUALITY_TIERS, voices, MUSIC_STYLE_IDS, type TimeFrame, type MusicStyleId, type SyllabusEpisode, type PodcastEngagement, type EnrichedPodcast, type GeneratedPodcast, isTemplateEnabled, resolveNewPodcastTemplate } from "@shared/schema";
 import { enhanceTopicWithContext, searchUpcomingEvents, type TrendingCategory } from "./perplexity";
 import { getTrendingTopicsCached } from "./services/TrendingCache";
 import { enhanceTopicWithContextCached } from "./services/ContextCache";
@@ -55,6 +55,20 @@ import {
   getCleanTopic,
   type ResearchContext
 } from "./services/ResearchOrchestrator";
+import { buildResearchedTopic } from "./research/researchedTopic";
+import { EDITION_DURATION_MINUTES, EDITION_CATEGORIES, EDITION_CATEGORY_IDS, editionsConfig, type EditionCategory } from "./editions/config";
+import { editionDateFor } from "./editions/schedule";
+import { reserveDailyMinutes } from "./billing/dailyCap";
+import { buildRssXml, parseDurationSeconds, type RssItem } from "./feed/rss";
+import { buildPersonalFeedItems, findFeedOwner, generateFeedToken, FEED_DAYS } from "./feed/personalFeed";
+
+const ENABLED_FEED_TEMPLATES = ['news', 'teachme'] as const;
+
+function requestBaseUrl(req: { headers: Record<string, any> }): string {
+  const protocol = String(req.headers['x-forwarded-proto'] || 'https').split(',')[0];
+  return `${protocol}://${req.headers['host']}`;
+}
+import type { GeneratePodcastParams as ScheduledGenerateParams } from "./scheduler";
 import { startScheduler, runCatchUpJobs, startResumableGenScheduler } from "./scheduler";
 import { googleIndexingService } from "./services/GoogleIndexingService";
 import { ContentModerationService } from "./services/ContentModerationService";
@@ -585,10 +599,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
             ? await db.select().from(voices).where(inArray(voices.id, params.selectedVoiceIds))
             : [];
           
+          // Scheduled briefs research current news first (generatePodcast itself does not)
+          const researched = ['news', 'teachme'].includes(params.templateCategory)
+            ? await buildResearchedTopic(params.topic, params.templateCategory, { durationMinutes: params.durationMinutes })
+            : { topic: params.topic, citations: [] as string[] };
+
           // Run podcast generation, title generation, and cover art in parallel
           const [podcastResult, title, coverImageUrl] = await Promise.all([
             generatePodcast(
-              params.topic,
+              researched.topic,
               params.durationMinutes,
               params.languageComplexity,
               params.numPeople,
@@ -625,7 +644,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             templateCategory: params.templateCategory,
             voiceQuality: 'premium',
             creditsCost: params.creditCost,
-            citations: citations || [],
+            citations: Array.from(new Set([...(citations || []), ...researched.citations])),
             generationParams: params
           });
           
@@ -2046,8 +2065,13 @@ Suggestions: 3 short plausible direct answers (3-8 words each) that answer your 
     
     const { 
       topic, durationMinutes, languageComplexity, numPeople, podcastStyle, 
-      podcastMood, language, selectedVoiceIds, templateCategory
+      podcastMood, language, selectedVoiceIds
     } = req.body;
+
+    // Only Daily Brief and Teach Me can be created (same rule as /api/podcasts/generate)
+    const resolvedTemplate = resolveNewPodcastTemplate(req.body.templateCategory);
+    if (!resolvedTemplate.ok) throw ApiErrors.badRequest(resolvedTemplate.message);
+    const templateCategory = resolvedTemplate.category;
     
     // Content moderation check
     const moderationResult = ContentModerationService.moderateTopic(topic);
@@ -2058,6 +2082,13 @@ Suggestions: 3 short plausible direct answers (3-8 words each) that answer your 
     // Calculate credit cost
     const creditCost = durationMinutes * 0.1; // 0.1 credits per minute for premium
     
+    // Plus plan daily minutes cap — checked before any credits are taken
+    // (Background job: the reservation expires after an hour rather than on completion.)
+    if (userId) {
+      const cap = await reserveDailyMinutes(userId, Number(durationMinutes) || 0, storage);
+      if (!cap.allowed) throw new ApiError(429, cap.message, 'DAILY_LIMIT');
+    }
+
     // Skip credit deduction for unauthenticated users (free app mode)
     if (userId) {
       try {
@@ -2178,12 +2209,18 @@ Suggestions: 3 short plausible direct answers (3-8 words each) that answer your 
       clientJobId
     } = parsedData;
 
+    // Only Daily Brief and Teach Me are offered for new podcasts. A request with no
+    // category defaults to Teach Me; an explicit retired category is refused.
+    const resolvedTemplate = resolveNewPodcastTemplate(rawTemplateCategory);
+    if (!resolvedTemplate.ok) throw ApiErrors.badRequest(resolvedTemplate.message);
+    const requestedCategory: string = resolvedTemplate.category;
+
     // Normalize templateCategory — unknown values fall back to 'custom' with a warning
     const validCategorySet = new Set<string>(VALID_TEMPLATE_CATEGORIES);
-    let templateCategory: string = validCategorySet.has(rawTemplateCategory) ? rawTemplateCategory : 'custom';
-    if (templateCategory !== rawTemplateCategory) {
+    let templateCategory: string = validCategorySet.has(requestedCategory) ? requestedCategory : 'custom';
+    if (templateCategory !== requestedCategory) {
       logger.warn('[Generation] Unknown templateCategory normalized to custom', {
-        received: rawTemplateCategory,
+        received: requestedCategory,
         normalized: 'custom',
       });
     }
@@ -2482,6 +2519,14 @@ Suggestions: 3 short plausible direct answers (3-8 words each) that answer your 
     }
     
     const creditsCost = pricingSummary.totalCredits;
+
+    // Plus plan daily minutes cap — checked before any credits are taken
+    // Minutes stay reserved until this request ends (success or failure).
+    if (userId) {
+      const cap = await reserveDailyMinutes(userId, effectiveDurationForPricing, storage);
+      if (!cap.allowed) throw new ApiError(429, cap.message, 'DAILY_LIMIT');
+      res.on('close', cap.release);
+    }
 
     // Skip credit deduction for unauthenticated users (free app mode)
     if (userId) {
@@ -5241,10 +5286,13 @@ ${episodeNumber > 1 && episodeNumber < totalEpisodes ? `Build on previous episod
     studio: { priceId: process.env.STRIPE_PRICE_STUDIO, name: 'Studio', credits: 50, price: 1095 },
     pro: { priceId: process.env.STRIPE_PRICE_PRO, name: 'Pro', credits: 90, price: 1995 },
     professional: { priceId: process.env.STRIPE_PRICE_PROFESSIONAL, name: 'Professional', credits: 150, price: 2995 },
+    plus: { priceId: process.env.STRIPE_PRICE_PLUS, name: 'Plus', credits: 60, price: 499 },
   } as const;
 
-  // Validate plan name with Zod
-  const subscriptionPlanSchema = z.enum(['starter', 'creator', 'studio', 'pro', 'professional']);
+  // New checkouts can only buy Plus; the webhook still accepts every plan so
+  // existing subscribers on legacy plans keep renewing.
+  const checkoutPlanSchema = z.enum(['plus']);
+  const subscriptionPlanSchema = z.enum(['starter', 'creator', 'studio', 'pro', 'professional', 'plus']);
 
   // Create checkout session for subscription
   app.post("/api/stripe/create-checkout-session", isAuthenticated, async (req, res) => {
@@ -5254,7 +5302,7 @@ ${episodeNumber > 1 && episodeNumber < totalEpisodes ? `Build on previous episod
       }
 
       // Validate plan name server-side
-      const planValidation = subscriptionPlanSchema.safeParse(req.body.plan);
+      const planValidation = checkoutPlanSchema.safeParse(req.body.plan);
       if (!planValidation.success) {
         return res.status(400).json({ message: "Invalid subscription plan" });
       }
@@ -5263,6 +5311,9 @@ ${episodeNumber > 1 && episodeNumber < totalEpisodes ? `Build on previous episod
       const user = req.user!;
 
       const planDetails = SUBSCRIPTION_PLANS[plan];
+      if (!planDetails.priceId) {
+        return res.status(503).json({ message: `${planDetails.name} is not available yet (STRIPE_PRICE_PLUS is not set)` });
+      }
 
       // Create or get Stripe customer
       let customerId = user.stripeCustomerId;
@@ -5726,95 +5777,38 @@ ${episodeNumber > 1 && episodeNumber < totalEpisodes ? `Build on previous episod
       }
       
       const episodes = await storage.getShowEpisodes(showId);
-      
-      // Get base URL from request
-      const protocol = req.headers['x-forwarded-proto'] || 'https';
-      const host = req.headers['host'];
-      const baseUrl = `${protocol}://${host}`;
-      
-      // Build RSS XML
-      const pubDate = episodes.length > 0 
-        ? new Date(episodes[0].podcast.timestamp).toUTCString()
-        : new Date().toUTCString();
-      
-      const escapeXml = (str: string) => {
-        return str
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-          .replace(/"/g, '&quot;')
-          .replace(/'/g, '&apos;');
-      };
-      
-      const rssItems = episodes.map((ep, index) => {
+      const baseUrl = requestBaseUrl(req);
+      const abs = (url: string) => (url.startsWith('http') ? url : `${baseUrl}${url}`);
+      const showCoverUrl = show.coverImageUrl ? abs(show.coverImageUrl) : `${baseUrl}/logo.png`;
+
+      const items: RssItem[] = episodes.map((ep, index) => {
         const podcast = ep.podcast;
-        const epNum = ep.episodeNumber || index + 1;
-        const title = podcast.title || podcast.topic;
-        const description = podcast.description || `Episode about ${podcast.topic}`;
-        const audioUrl = podcast.audioUrl.startsWith('http') 
-          ? podcast.audioUrl 
-          : `${baseUrl}${podcast.audioUrl}`;
-        const coverUrl = podcast.coverImageUrl?.startsWith('http')
-          ? podcast.coverImageUrl
-          : podcast.coverImageUrl ? `${baseUrl}${podcast.coverImageUrl}` : show.coverImageUrl;
-        
-        // Parse duration (format: "MM:SS" or "HH:MM:SS")
-        const durationParts = podcast.duration.split(':');
-        let durationSeconds = 0;
-        if (durationParts.length === 2) {
-          durationSeconds = parseInt(durationParts[0]) * 60 + parseInt(durationParts[1]);
-        } else if (durationParts.length === 3) {
-          durationSeconds = parseInt(durationParts[0]) * 3600 + parseInt(durationParts[1]) * 60 + parseInt(durationParts[2]);
-        }
-        
-        return `
-    <item>
-      <title>${escapeXml(title)}</title>
-      <description><![CDATA[${description}]]></description>
-      <pubDate>${new Date(podcast.timestamp).toUTCString()}</pubDate>
-      <enclosure url="${escapeXml(audioUrl)}" type="audio/mpeg" length="0"/>
-      <guid isPermaLink="false">${podcast.id}</guid>
-      <itunes:duration>${durationSeconds}</itunes:duration>
-      <itunes:episode>${epNum}</itunes:episode>
-      ${ep.seasonNumber ? `<itunes:season>${ep.seasonNumber}</itunes:season>` : ''}
-      ${coverUrl ? `<itunes:image href="${escapeXml(coverUrl)}"/>` : ''}
-      <itunes:explicit>${show.explicit ? 'yes' : 'no'}</itunes:explicit>
-    </item>`;
-      }).join('\n');
-      
-      const feedUrl = `${baseUrl}/rss/${showId}`;
-      const showCoverUrl = show.coverImageUrl?.startsWith('http')
-        ? show.coverImageUrl
-        : show.coverImageUrl ? `${baseUrl}${show.coverImageUrl}` : `${baseUrl}/logo.png`;
-      
-      const rss = `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" 
-     xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"
-     xmlns:atom="http://www.w3.org/2005/Atom"
-     xmlns:content="http://purl.org/rss/1.0/modules/content/">
-  <channel>
-    <title>${escapeXml(show.name)}</title>
-    <description><![CDATA[${show.description || `A podcast created with PodBrew`}]]></description>
-    <language>${show.language}</language>
-    <link>${show.websiteUrl || baseUrl}</link>
-    <atom:link href="${feedUrl}" rel="self" type="application/rss+xml"/>
-    <lastBuildDate>${pubDate}</lastBuildDate>
-    <pubDate>${pubDate}</pubDate>
-    
-    <itunes:author>${escapeXml(show.author || 'PodBrew Creator')}</itunes:author>
-    <itunes:owner>
-      <itunes:name>${escapeXml(show.author || 'PodBrew Creator')}</itunes:name>
-      ${show.email ? `<itunes:email>${escapeXml(show.email)}</itunes:email>` : ''}
-    </itunes:owner>
-    <itunes:image href="${escapeXml(showCoverUrl)}"/>
-    <itunes:category text="${escapeXml(show.category || 'Technology')}">
-      ${show.subcategory ? `<itunes:category text="${escapeXml(show.subcategory)}"/>` : ''}
-    </itunes:category>
-    <itunes:explicit>${show.explicit ? 'yes' : 'no'}</itunes:explicit>
-    <itunes:type>episodic</itunes:type>
-${rssItems}
-  </channel>
-</rss>`;
+        return {
+          guid: podcast.id,
+          title: podcast.title || podcast.topic,
+          description: podcast.description || `Episode about ${podcast.topic}`,
+          audioUrl: abs(podcast.audioUrl),
+          pubDate: new Date(podcast.timestamp),
+          durationSeconds: parseDurationSeconds(podcast.duration),
+          episode: ep.episodeNumber || index + 1,
+          season: ep.seasonNumber || undefined,
+          imageUrl: podcast.coverImageUrl ? abs(podcast.coverImageUrl) : showCoverUrl,
+        };
+      });
+
+      const rss = buildRssXml({
+        title: show.name,
+        description: show.description || 'A podcast created with PodBrew',
+        language: show.language,
+        link: show.websiteUrl || baseUrl,
+        feedUrl: `${baseUrl}/rss/${showId}`,
+        author: show.author || 'PodBrew Creator',
+        email: show.email || undefined,
+        imageUrl: showCoverUrl,
+        category: show.category || 'Technology',
+        subcategory: show.subcategory || undefined,
+        explicit: !!show.explicit,
+      }, items);
       
       res.setHeader('Content-Type', 'application/rss+xml; charset=utf-8');
       res.send(rss);
@@ -5823,6 +5817,57 @@ ${rssItems}
       res.status(500).send("Error generating RSS feed");
     }
   });
+
+  // ============================================================
+  // PRIVATE PODCAST FEED (car playback): secret-token RSS URL per user
+  // ============================================================
+  app.get("/feed/:token.xml", async (req, res) => {
+    try {
+      const owner = await findFeedOwner(req.params.token, storage);
+      if (!owner) return res.status(404).send("Feed not found");
+
+      const baseUrl = requestBaseUrl(req);
+      const [editions, ownPodcasts] = await Promise.all([
+        storage.getRecentEditions(owner.editionCategories ?? [], FEED_DAYS),
+        storage.getRecentUserPodcasts(owner.id, [...ENABLED_FEED_TEMPLATES], FEED_DAYS),
+      ]);
+      const items = buildPersonalFeedItems({ editions, ownPodcasts, ownerId: owner.id, baseUrl });
+      const rss = buildRssXml({
+        title: 'PodBrew Daily',
+        description: 'Your daily news editions and PodBrew podcasts.',
+        language: 'en',
+        link: baseUrl,
+        feedUrl: `${baseUrl}/feed/${req.params.token}.xml`,
+        imageUrl: `${baseUrl}/logo.png`,
+        category: 'News',
+      }, items);
+
+      res.setHeader('Content-Type', 'application/rss+xml; charset=utf-8');
+      res.setHeader('Cache-Control', 'private, max-age=900');
+      res.setHeader('X-Robots-Tag', 'noindex');
+      res.send(rss);
+    } catch (error) {
+      console.error("Error generating personal feed:", error);
+      res.status(500).send("Error generating feed");
+    }
+  });
+
+  app.get("/api/feed", isAuthenticated, asyncHandler(async (req, res) => {
+    const user = await storage.getUser((req as any).user.id);
+    if (!user) throw ApiErrors.notFound("User");
+    let token = user.feedToken;
+    if (!token) {
+      token = generateFeedToken();
+      await storage.setFeedToken(user.id, token);
+    }
+    return res.json({ url: `${requestBaseUrl(req)}/feed/${token}.xml` });
+  }));
+
+  app.post("/api/feed/regenerate", isAuthenticated, asyncHandler(async (req, res) => {
+    const token = generateFeedToken();
+    await storage.setFeedToken((req as any).user.id, token);
+    return res.json({ url: `${requestBaseUrl(req)}/feed/${token}.xml` });
+  }));
 
   // NOTE: The legacy POST /api/voice-assistant/parse endpoint was removed in Apr 2026.
   // Voice intent parsing is now handled end-to-end by the Gemini Live streaming pipeline
@@ -5837,8 +5882,7 @@ ${rssItems}
   attachVoiceAssistantWebSocket(httpServer);
 
   // Start the scheduler for auto-generation and cleanup jobs
-  startScheduler({
-    generatePodcast: async (params) => {
+  const scheduledGenerate = async (params: ScheduledGenerateParams) => {
       const {
         userId,
         topic,
@@ -5859,10 +5903,15 @@ ${rssItems}
         ? await db.select().from(voices).where(inArray(voices.id, selectedVoiceIds))
         : [];
       
+      // Scheduled briefs research current news first (generatePodcast itself does not)
+      const researched = ['news', 'teachme'].includes(templateCategory)
+        ? await buildResearchedTopic(topic, templateCategory, { durationMinutes, required: params.requireResearch, timeFrame: params.timeFrame })
+        : { topic, citations: [] as string[] };
+
       // Run podcast generation, title generation, and cover art in parallel
       const [podcastResult, title, coverImageUrl] = await Promise.all([
         generatePodcast(
-          topic,
+          researched.topic,
           durationMinutes,
           languageComplexity,
           numPeople,
@@ -5899,7 +5948,7 @@ ${rssItems}
         templateCategory,
         voiceQuality: 'premium',
         creditsCost: params.creditCost,
-        citations: citations || [],
+        citations: Array.from(new Set([...(citations || []), ...researched.citations])),
         generationParams: {
           durationMinutes,
           languageComplexity,
@@ -5918,9 +5967,57 @@ ${rssItems}
       }
       
       return podcast;
-    }
+  };
+
+  startScheduler({
+    generatePodcast: scheduledGenerate,
+    // Shared daily editions: 5 minutes, one host, public, no owner, no credits.
+    generateEdition: async (topic, _category, editionDate) => {
+      const longDate = new Date(`${editionDate}T12:00:00Z`).toLocaleDateString('en-AU', {
+        weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
+      });
+      const podcast = await scheduledGenerate({
+        userId: null,
+        topic: `${topic} for ${longDate}`,
+        requireResearch: true,
+        timeFrame: 'today',
+        templateCategory: 'news',
+        durationMinutes: EDITION_DURATION_MINUTES,
+        languageComplexity: 6,
+        numPeople: 1,
+        podcastStyle: 'news',
+        coHostPersonality: 'executive',
+        podcastMood: 'balanced',
+        language: 'en',
+        selectedVoiceIds: [],
+        isPublic: true,
+        creditCost: 0,
+      });
+      return { podcastId: podcast.id };
+    },
   });
   
+  // ============================================================
+  // SHARED DAILY EDITIONS
+  // ============================================================
+  app.get("/api/editions/today", asyncHandler(async (_req, res) => {
+    const { timezone } = editionsConfig();
+    const editions = await storage.getEditionsForDate(editionDateFor(new Date(), timezone));
+    return res.json(editions.map((e) => ({ ...e, label: EDITION_CATEGORIES[e.category as EditionCategory]?.label ?? e.category })));
+  }));
+
+  app.get("/api/editions/preferences", isAuthenticated, asyncHandler(async (req, res) => {
+    const user = await storage.getUser((req as any).user.id);
+    return res.json({ categories: user?.editionCategories ?? [], available: EDITION_CATEGORY_IDS.map((id) => ({ id, label: EDITION_CATEGORIES[id].label })) });
+  }));
+
+  app.put("/api/editions/preferences", isAuthenticated, asyncHandler(async (req, res) => {
+    const body = z.object({ categories: z.array(z.enum(EDITION_CATEGORY_IDS as [EditionCategory, ...EditionCategory[]])).max(EDITION_CATEGORY_IDS.length) }).parse(req.body);
+    const categories = Array.from(new Set(body.categories));
+    await storage.setEditionCategories((req as any).user.id, categories);
+    return res.json({ categories });
+  }));
+
   // ============================================================
   // FEATURES ENDPOINT — returns runtime feature flags for the frontend
   // ============================================================
@@ -5942,6 +6039,10 @@ ${rssItems}
 
     const { topic, sourceUrl, documentId } = schema.parse(req.body);
     const userId = (req as any).user?.id as string;
+
+    if (!isTemplateEnabled('deepdive')) {
+      throw ApiErrors.badRequest("This template is no longer available");
+    }
 
     if (!isNotebookLMEnabled()) {
       throw ApiErrors.badRequest(

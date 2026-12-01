@@ -8,7 +8,6 @@ import { SportsTemplateForm } from "@/components/forms/SportsTemplateForm";
 import { TeachMeTemplateForm } from "@/components/forms/TeachMeTemplateForm";
 import { EventTemplateForm as EventsTemplateForm } from "@/components/forms/EventTemplateForm";
 import { StoryTemplateForm as StoriesTemplateForm } from "@/components/forms/StoryTemplateForm";
-import { MedicalTemplateForm } from "@/components/forms/MedicalTemplateForm";
 import { DeepDiveForm } from "@/components/forms/DeepDiveForm";
 
 // Base schema for all templates
@@ -71,13 +70,6 @@ export const eventsTemplateSchema = baseTemplateSchema.extend({
 export const storiesTemplateSchema = baseTemplateSchema.extend({
   storyGenre: z.string(),
   characters: z.string().optional(),
-});
-
-// Medical template schema
-export const medicalTemplateSchema = baseTemplateSchema.extend({
-  condition: z.string().min(1),
-  detailLevel: z.number().min(1).max(5),
-  disclaimer: z.boolean(),
 });
 
 // Placeholder component for templates under development
@@ -167,7 +159,7 @@ export interface TemplateConfig {
 }
 
 // Template registry
-export const TEMPLATE_REGISTRY: Record<TemplateCategory, TemplateConfig> = {
+export const TEMPLATE_REGISTRY: Record<Exclude<TemplateCategory, 'medical'>, TemplateConfig> = {
   custom: {
     id: 'custom',
     name: 'Custom Topic',
@@ -289,25 +281,6 @@ export const TEMPLATE_REGISTRY: Record<TemplateCategory, TemplateConfig> = {
     },
     FormComponent: StoriesTemplateForm,
   },
-  medical: {
-    id: 'medical',
-    name: 'Ask AI Doctor',
-    schema: medicalTemplateSchema,
-    defaultValues: {
-      ...BASE_DEFAULTS,
-      condition: '',
-      detailLevel: 3,
-      disclaimer: false,
-      durationMinutes: 6,
-      languageComplexity: 7,
-      numPeople: 1,
-      podcastStyle: 'conversational',
-      timeFrame: 'allTime',
-      coHostPersonality: 'academic',
-      assignedVoices: [],
-    },
-    FormComponent: MedicalTemplateForm,
-  },
   deepdive: {
     id: 'deepdive',
     name: 'Deep Dive',
@@ -327,5 +300,6 @@ export const TEMPLATE_REGISTRY: Record<TemplateCategory, TemplateConfig> = {
 
 // Helper to get template config
 export function getTemplateConfig(template: TemplateCategory): TemplateConfig {
-  return TEMPLATE_REGISTRY[template];
+  // Retired templates (e.g. medical) fall back to the news form
+  return TEMPLATE_REGISTRY[template as keyof typeof TEMPLATE_REGISTRY] ?? TEMPLATE_REGISTRY.news;
 }

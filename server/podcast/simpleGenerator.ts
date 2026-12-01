@@ -7,6 +7,7 @@
 
 import { generateScript, ScriptSegment } from './scriptBuilder';
 import { synthesizeText, synthesizeMultiSpeakerDialogue, processEmotionTags, DialogueSegment, MultiSpeakerConfig } from './ttsAdapter';
+import { synthesizeSingleVoice } from './cloudTts';
 import { concatenateWavBuffers, convertWavToMp3, generateSilence, getWavDuration, mixMusicBed } from './audioAssembler';
 import { ObjectStorageService } from '../objectStorage';
 import { getCachedWatermarks, isWatermarkCacheReady } from './watermarkCache';
@@ -278,7 +279,8 @@ export async function generatePodcast(settings: PodcastSettings): Promise<Genera
       console.log(`[DEBUG TTS INPUT] ✓ Text cleaned successfully - no tags remaining`);
     }
     
-    wavBuffers = await synthesizeText(fullText, settings.hostVoice, hostAccent, settings.language || 'en', settings.template);
+    wavBuffers = await synthesizeSingleVoice(fullText, settings.hostVoice, settings.language || 'en',
+      () => synthesizeText(fullText, settings.hostVoice, hostAccent, settings.language || 'en', settings.template));
   }
 
   console.log(`[Step 2] Synthesized ${wavBuffers.length} audio chunks`);
@@ -677,7 +679,8 @@ export async function generatePodcastFromScript(
     wavBuffers = await synthesizeMultiSpeakerDialogue(dialogueSegments, multiSpeakerConfig);
   } else {
     const fullText = script.segments.map(s => s.text).join(' ');
-    wavBuffers = await synthesizeText(fullText, settings.hostVoice, undefined, settings.language || 'en', settings.template);
+    wavBuffers = await synthesizeSingleVoice(fullText, settings.hostVoice, settings.language || 'en',
+      () => synthesizeText(fullText, settings.hostVoice, undefined, settings.language || 'en', settings.template));
     
     // Add watermarks for single-host only (2-host already included above)
     if (settings.includeWatermarks) {

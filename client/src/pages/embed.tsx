@@ -108,11 +108,13 @@ export default function Embed() {
         data-testid="embed-player"
       >
         <div className="relative aspect-square bg-muted">
-          <img
-            src={podcast.coverImageUrl || "/placeholder.png"}
-            alt={podcast.topic}
-            className="w-full h-full object-cover"
-          />
+          {podcast.coverImageUrl && (
+            <img
+              src={podcast.coverImageUrl}
+              alt={podcast.topic}
+              className="w-full h-full object-cover"
+            />
+          )}
           <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
           
           <div className="absolute inset-0 flex items-center justify-center">

@@ -1,6 +1,7 @@
-import { type GeneratedPodcast, type InsertGeneratedPodcast, generatedPodcasts, type User, type UpsertUser, users, type VoiceFavorite, type InsertVoiceFavorite, voiceFavorites, guestVoiceFavorites, type Playlist, type InsertPlaylist, playlists, type PlaylistItem, type InsertPlaylistItem, playlistItems, type PlaylistWithItems, type PodcastLike, type InsertPodcastLike, podcastLikes, type Comment, type InsertComment, comments, type CommentWithUser, type CommentVote, type InsertCommentVote, commentVotes, type PodcastEngagement, type InsertPodcastEngagement, podcastEngagement, type ShareEvent, type InsertShareEvent, shareEvents, type PodcastWithEngagement, type EnrichedPodcast, type ReactionType, type FavoriteTopic, type InsertFavoriteTopic, favoriteTopics, type NewsPreset, type InsertNewsPreset, newsPresets, type TeachmePreset, type InsertTeachmePreset, teachmePresets, type SyllabusEpisode, type PodcastShow, type InsertPodcastShow, podcastShows, type ShowEpisode, type InsertShowEpisode, showEpisodes, type GenerationMetricRecord, type GenerationStatsSummary, type PlaybackProgress, playbackProgress } from "@shared/schema";
+import { type GeneratedPodcast, type InsertGeneratedPodcast, generatedPodcasts, type User, type UpsertUser, users, type VoiceFavorite, type InsertVoiceFavorite, voiceFavorites, guestVoiceFavorites, type Playlist, type InsertPlaylist, playlists, type PlaylistItem, type InsertPlaylistItem, playlistItems, type PlaylistWithItems, type PodcastLike, type InsertPodcastLike, podcastLikes, type Comment, type InsertComment, comments, type CommentWithUser, type CommentVote, type InsertCommentVote, commentVotes, type PodcastEngagement, type InsertPodcastEngagement, podcastEngagement, type ShareEvent, type InsertShareEvent, shareEvents, type PodcastWithEngagement, type EnrichedPodcast, type ReactionType, type FavoriteTopic, type InsertFavoriteTopic, favoriteTopics, type NewsPreset, type InsertNewsPreset, newsPresets, type TeachmePreset, type InsertTeachmePreset, teachmePresets, type SyllabusEpisode, type PodcastShow, type InsertPodcastShow, podcastShows, type ShowEpisode, type InsertShowEpisode, showEpisodes, type GenerationMetricRecord, type GenerationStatsSummary, type PlaybackProgress, playbackProgress, dailyEditions, type DailyEditionWithPodcast } from "@shared/schema";
 import type { InferInsertModel, SQL } from "drizzle-orm";
 import { db } from "./db";
+import { parseDurationSeconds } from "./feed/rss";
 import { desc, eq, and, isNotNull, sql, asc, or, inArray, lt, gte, count, ilike } from "drizzle-orm";
 
 // Some legacy podcast rows store the cover image as an inline base-64
@@ -68,6 +69,23 @@ const podcastMineColumns = {
 };
 
 export interface IStorage {
+  // Shared daily editions
+  getEditionsForDate(date: string): Promise<DailyEditionWithPodcast[]>;
+  /** Claim (category, date) before generating; returns the claim id, or null if already taken. */
+  claimDailyEdition(category: string, editionDate: string, staleBefore: Date): Promise<string | null>;
+  completeDailyEdition(claimId: string, podcastId: string): Promise<void>;
+  releaseDailyEdition(claimId: string): Promise<void>;
+  getRecentEditions(categories: string[], sinceDays: number): Promise<DailyEditionWithPodcast[]>;
+  setEditionCategories(userId: string, categories: string[]): Promise<void>;
+
+  // Private podcast feed
+  getUserByFeedToken(token: string): Promise<User | undefined>;
+  setFeedToken(userId: string, token: string): Promise<void>;
+  getRecentUserPodcasts(userId: string, categories: string[], sinceDays: number): Promise<GeneratedPodcast[]>;
+
+  // Daily minutes cap (Plus plan)
+  getMinutesGeneratedSince(userId: string, since: Date): Promise<number>;
+
   // User operations for Replit Auth
   getUser(id: string): Promise<User | undefined>;
   upsertUser(user: UpsertUser): Promise<User>;
@@ -369,6 +387,89 @@ runInlineCoverSelfHeal().catch((err) =>
 );
 
 export class DatabaseStorage implements IStorage {
+  // Shared daily editions
+  async getEditionsForDate(date: string): Promise<DailyEditionWithPodcast[]> {
+    const rows = await db
+      .select({ edition: dailyEditions, podcast: generatedPodcasts })
+      .from(dailyEditions)
+      .innerJoin(generatedPodcasts, eq(dailyEditions.podcastId, generatedPodcasts.id))
+      .where(eq(dailyEditions.editionDate, date))
+      .orderBy(asc(dailyEditions.createdAt));
+    return rows.map((r) => ({ ...r.edition, podcastId: r.podcast.id, podcast: r.podcast }));
+  }
+
+  async claimDailyEdition(category: string, editionDate: string, staleBefore: Date): Promise<string | null> {
+    // Atomic: insert a claim, or take over an abandoned one (no podcast, older than staleBefore).
+    const [row] = await db
+      .insert(dailyEditions)
+      .values({ category, editionDate, podcastId: null })
+      .onConflictDoUpdate({
+        target: [dailyEditions.category, dailyEditions.editionDate],
+        set: { createdAt: new Date() },
+        setWhere: sql`${dailyEditions.podcastId} IS NULL AND ${dailyEditions.createdAt} < ${staleBefore}`,
+      })
+      .returning({ id: dailyEditions.id });
+    return row?.id ?? null;
+  }
+
+  async completeDailyEdition(claimId: string, podcastId: string): Promise<void> {
+    await db.update(dailyEditions).set({ podcastId, createdAt: new Date() }).where(eq(dailyEditions.id, claimId));
+  }
+
+  async releaseDailyEdition(claimId: string): Promise<void> {
+    await db.delete(dailyEditions).where(and(eq(dailyEditions.id, claimId), sql`${dailyEditions.podcastId} IS NULL`));
+  }
+
+  async getRecentEditions(categories: string[], sinceDays: number): Promise<DailyEditionWithPodcast[]> {
+    if (categories.length === 0) return [];
+    const since = new Date(Date.now() - sinceDays * 24 * 60 * 60 * 1000);
+    const rows = await db
+      .select({ edition: dailyEditions, podcast: generatedPodcasts })
+      .from(dailyEditions)
+      .innerJoin(generatedPodcasts, eq(dailyEditions.podcastId, generatedPodcasts.id))
+      .where(and(inArray(dailyEditions.category, categories), gte(dailyEditions.createdAt, since)))
+      .orderBy(desc(dailyEditions.createdAt));
+    return rows.map((r) => ({ ...r.edition, podcastId: r.podcast.id, podcast: r.podcast }));
+  }
+
+  async setEditionCategories(userId: string, categories: string[]): Promise<void> {
+    await db.update(users).set({ editionCategories: categories, updatedAt: new Date() }).where(eq(users.id, userId));
+  }
+
+  // Private podcast feed
+  async getUserByFeedToken(token: string): Promise<User | undefined> {
+    if (!token) return undefined;
+    const [user] = await db.select().from(users).where(eq(users.feedToken, token));
+    return user;
+  }
+
+  async setFeedToken(userId: string, token: string): Promise<void> {
+    await db.update(users).set({ feedToken: token, updatedAt: new Date() }).where(eq(users.id, userId));
+  }
+
+  async getMinutesGeneratedSince(userId: string, since: Date): Promise<number> {
+    const rows = await db
+      .select({ duration: generatedPodcasts.duration })
+      .from(generatedPodcasts)
+      .where(and(eq(generatedPodcasts.userId, userId), gte(generatedPodcasts.timestamp, since)));
+    return rows.reduce((total, r) => total + parseDurationSeconds(r.duration), 0) / 60;
+  }
+
+  async getRecentUserPodcasts(userId: string, categories: string[], sinceDays: number): Promise<GeneratedPodcast[]> {
+    if (categories.length === 0) return [];
+    const since = new Date(Date.now() - sinceDays * 24 * 60 * 60 * 1000);
+    return db
+      .select()
+      .from(generatedPodcasts)
+      .where(and(
+        eq(generatedPodcasts.userId, userId),
+        inArray(generatedPodcasts.templateCategory, categories),
+        gte(generatedPodcasts.timestamp, since),
+      ))
+      .orderBy(desc(generatedPodcasts.timestamp))
+      .limit(100);
+  }
+
   // User operations for Replit Auth
   async getUser(id: string): Promise<User | undefined> {
     const [user] = await db.select().from(users).where(eq(users.id, id));

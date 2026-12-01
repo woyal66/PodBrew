@@ -141,6 +141,8 @@ export const users = pgTable("users", {
   stripeSubscriptionId: varchar("stripe_subscription_id"), // Active Stripe subscription ID
   locationEnabled: boolean("location_enabled").notNull().default(false), // Enable location-aware content
   locationCity: varchar("location_city"), // User's city for local news/weather/events
+  feedToken: varchar("feed_token").unique(), // Secret token for the private podcast (car) feed
+  editionCategories: text("edition_categories").array().notNull().default(sql`'{world,technology}'::text[]`), // Daily editions the user follows
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
@@ -162,6 +164,21 @@ export const upsertUserSchema = z.object({
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type UpsertUser = z.infer<typeof upsertUserSchema>;
 export type User = typeof users.$inferSelect;
+
+// Shared daily news editions: one podcast per category per day, generated once for everyone.
+export const dailyEditions = pgTable("daily_editions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  category: varchar("category").notNull(),
+  editionDate: varchar("edition_date", { length: 10 }).notNull(), // YYYY-MM-DD in EDITIONS_TIMEZONE
+  podcastId: varchar("podcast_id").references(() => generatedPodcasts.id, { onDelete: 'cascade' }), // null while generating (a claim)
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => [
+  unique("daily_editions_category_date_unique").on(table.category, table.editionDate),
+]);
+
+export type DailyEdition = typeof dailyEditions.$inferSelect;
+export type InsertDailyEdition = typeof dailyEditions.$inferInsert;
+export type DailyEditionWithPodcast = DailyEdition & { podcastId: string; podcast: GeneratedPodcast };
 
 export const subscriptions = pgTable("subscriptions", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -319,7 +336,7 @@ export const SUBSCRIPTION_PLANS = {
     name: 'Free',
     credits: 2,
     price: 0,
-    features: ['2 credits/month', '18 min standard quality', 'Up to 3 hosts', 'Unlimited listening', 'All templates', 'Download & share'],
+    features: ['Daily news editions (World, Business, Technology, Science, Sport)', 'Private car feed', '2 credits/month for your own podcasts', 'Unlimited listening'],
   },
   starter: {
     id: 'starter',
@@ -357,6 +374,14 @@ export const SUBSCRIPTION_PLANS = {
     price: 29.95,
     features: ['150 credits/month', '1,500 min standard quality', 'Up to 5 hosts', 'Unlimited listening', 'All quality tiers', 'All templates', 'Download & share', 'Cloud storage', 'Priority generation', 'API access'],
   },
+  plus: {
+    id: 'plus',
+    name: 'Plus',
+    credits: 60,
+    price: 4.99,
+    personalMinutesPerDay: 20,
+    features: ['Daily news editions', 'Personal daily brief', 'Teach Me on any topic', 'Up to 20 new minutes a day', 'Private car feed (Apple Podcasts, Spotify, Android Auto, CarPlay)', 'Download & share'],
+  },
   enterprise: {
     id: 'enterprise',
     name: 'Enterprise',
@@ -367,6 +392,10 @@ export const SUBSCRIPTION_PLANS = {
 } as const;
 
 export type SubscriptionPlan = keyof typeof SUBSCRIPTION_PLANS;
+
+// Plans offered to new sign-ups. Existing subscribers keep their legacy plans.
+export const NEW_SIGNUP_PLANS = ['free', 'plus'] as const;
+export type NewSignupPlan = typeof NEW_SIGNUP_PLANS[number];
 
 export const TEMPLATE_CATEGORIES = {
   custom: {
@@ -435,6 +464,23 @@ export const TEMPLATE_CATEGORIES = {
 } as const;
 
 export type TemplateCategory = keyof typeof TEMPLATE_CATEGORIES;
+
+// Templates offered for new podcasts. Other categories stay in TEMPLATE_CATEGORIES
+// so existing podcasts still render and play.
+export const ENABLED_TEMPLATES = ['news', 'teachme'] as const;
+export type EnabledTemplate = typeof ENABLED_TEMPLATES[number];
+export function isTemplateEnabled(category: string): category is EnabledTemplate {
+  return (ENABLED_TEMPLATES as readonly string[]).includes(category);
+}
+
+/** Category for a new podcast request: missing → teachme; retired → refused. */
+export function resolveNewPodcastTemplate(
+  raw: string | null | undefined,
+): { ok: true; category: EnabledTemplate } | { ok: false; message: string } {
+  if (!raw) return { ok: true, category: 'teachme' };
+  if (isTemplateEnabled(raw)) return { ok: true, category: raw };
+  return { ok: false, message: 'This template is no longer available' };
+}
 
 export const templateCategorySchema = z.enum([
   'custom',
@@ -954,6 +1000,12 @@ export const DEFAULT_TIER_RESTRICTIONS: Record<SubscriptionPlan, TierRestriction
   professional: {
     maxDurationMinutes: 20,
     maxHosts: 5,
+    monthlyCredits: 999999,
+    allowedVoiceTiers: ['standard', 'premium', 'ultra', 'cinematic'],
+  },
+  plus: {
+    maxDurationMinutes: 20,
+    maxHosts: 2,
     monthlyCredits: 999999,
     allowedVoiceTiers: ['standard', 'premium', 'ultra', 'cinematic'],
   },

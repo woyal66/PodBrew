@@ -46,62 +46,30 @@ interface SettingsSheetProps {
   showUpgradeBanner?: boolean;
 }
 
+// New checkouts are limited to Plus; legacy subscribers keep their plan (shown in the credits section).
 const pricingTiers = [
   {
     name: "Free",
     price: 0,
-    credits: 3,
-    hours: "15 min",
-    hoursNumeric: 0.25,
-    description: "Try PodBrew risk-free",
+    credits: SUBSCRIPTION_PLANS.free.credits,
+    hours: "20 min",
+    hoursNumeric: 0,
+    description: "Shared morning news, every day",
     features: SUBSCRIPTION_PLANS.free.features,
     plan: "free",
     badge: null,
   },
   {
-    name: "Creator",
-    price: 3.50,
-    credits: 30,
-    hours: "2.5 hours",
-    hoursNumeric: 2.5,
-    description: "Perfect for casual podcasters",
-    features: SUBSCRIPTION_PLANS.creator.features,
-    plan: "creator",
-    badge: "Starter",
-  },
-  {
-    name: "Studio",
-    price: 10.95,
-    credits: 100,
-    hours: "8 hours",
-    hoursNumeric: 8,
-    description: "For regular content creation",
-    features: SUBSCRIPTION_PLANS.studio.features,
+    name: "Plus",
+    price: SUBSCRIPTION_PLANS.plus.price,
+    credits: SUBSCRIPTION_PLANS.plus.credits,
+    hours: `${SUBSCRIPTION_PLANS.plus.personalMinutesPerDay} min/day`,
+    hoursNumeric: 10,
+    description: "Your own daily brief and Teach Me",
+    features: SUBSCRIPTION_PLANS.plus.features,
     highlighted: true,
-    plan: "studio",
-    badge: "Most Popular",
-  },
-  {
-    name: "Pro",
-    price: 19.95,
-    credits: 180,
-    hours: "15 hours",
-    hoursNumeric: 15,
-    description: "For serious podcasters",
-    features: SUBSCRIPTION_PLANS.pro.features,
-    plan: "pro",
-    badge: "Best for Teams",
-  },
-  {
-    name: "Professional",
-    price: 29.95,
-    credits: 300,
-    hours: "25 hours",
-    hoursNumeric: 25,
-    description: "For professional studios",
-    features: SUBSCRIPTION_PLANS.professional.features,
-    plan: "professional",
-    badge: "Power User",
+    plan: "plus",
+    badge: "For the commute",
   },
 ];
 
@@ -147,7 +115,7 @@ export function SettingsSheet({ open, onOpenChange, showUpgradeBanner = false }:
 
   const cancelSubscriptionMutation = useMutation({
     mutationFn: async () => {
-      return await apiRequest("/api/user/cancel-subscription", "POST", {});
+      return await apiRequest("POST", "/api/user/cancel-subscription", {});
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/user/credits"] });
