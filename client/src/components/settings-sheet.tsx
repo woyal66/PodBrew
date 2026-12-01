@@ -115,7 +115,7 @@ export function SettingsSheet({ open, onOpenChange, showUpgradeBanner = false }:
 
   const cancelSubscriptionMutation = useMutation({
     mutationFn: async () => {
-      return await apiRequest("/api/user/cancel-subscription", "POST", {});
+      return await apiRequest("POST", "/api/user/cancel-subscription", {});
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/user/credits"] });

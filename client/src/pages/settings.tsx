@@ -28,6 +28,8 @@ import {
 import { Link } from "wouter";
 import { getVersionString } from "@/lib/version";
 import { DistributionSettings } from "@/components/distribution-settings";
+import { EditionPreferences } from "@/components/EditionPreferences";
+import { CarFeedCard } from "@/components/CarFeedCard";
 import { TtsQuotaStatus } from "@/components/tts-quota-status";
 import { LlmUsageStats } from "@/components/llm-usage-stats";
 import { Card } from "@/components/ui/card";
@@ -791,6 +793,10 @@ export default function Settings() {
                   />
                 </div>
               </Card>
+
+              {/* Daily editions and the private car feed (signed-in users) */}
+              {user && <EditionPreferences />}
+              {user && <CarFeedCard />}
 
               {/* Location Settings */}
               <Card className="divide-y divide-border/50" data-testid="card-location-settings">
