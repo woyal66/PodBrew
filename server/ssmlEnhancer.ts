@@ -4,7 +4,6 @@
  * Works as a second pass on top of emotionProsody.ts
  */
 
-import type { EmotionType } from './emotionProsody';
 
 export type GoogleVoiceStyle = 'lively' | 'serious' | null;
 

@@ -41,7 +41,6 @@ import {
   Mic2,
   Timer,
   Lightbulb,
-  ChevronDown,
   Star,
   Cloud,
   TrendingUp,
@@ -55,9 +54,8 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { AutoGenerateSettingsModal } from "./AutoGenerateSettingsModal";
 import { PresetSetupModal } from "./PresetSetupModal";
-import { BrewingProgress } from "./BrewingProgress";
 import { useGlobalBrewing } from "@/hooks/useGlobalBrewing";
-import type { FavoriteTopic, GeneratedPodcast, NewsPreset } from "@shared/schema";
+import type { FavoriteTopic, NewsPreset } from "@shared/schema";
 import { useIsMobile } from "@/hooks/use-mobile";
 
 interface MorningBriefWidgetProps {

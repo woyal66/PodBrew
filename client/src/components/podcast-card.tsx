@@ -4,7 +4,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
-import { Play, Pause, Download, RotateCw, Share2, Trash2, Globe, Lock, ListPlus, Check, Loader2, MessageSquare, MoreHorizontal, Pencil, Headphones, Music2, BrainCircuit } from "lucide-react";
+import { Play, Pause, Download, RotateCw, Share2, Trash2, Globe, Lock, ListPlus, Loader2, MessageSquare, MoreHorizontal, Pencil, Headphones, Music2, BrainCircuit } from "lucide-react";
 import { PodcastEditModal } from "@/components/podcast-edit-modal";
 import { formatDistanceToNow } from "date-fns";
 import { useMutation, useQuery } from "@tanstack/react-query";

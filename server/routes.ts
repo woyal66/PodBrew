@@ -2,13 +2,13 @@ import type { Express } from "express";
 import path from "path";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { enhanceTopic, generatePodcastTitle, generatePodcastDescription, generateCourseSyllabus } from "./openai";
+import { generatePodcastTitle, generatePodcastDescription, generateCourseSyllabus } from "./openai";
 import { generatePodcastLegacy as generatePodcast } from "./podcast/simpleGenerator";
 import { generateOrGetCoverArt, generatePlaylistCoverArt } from "./services/CoverArtCache";
 import { ObjectStorageService } from "./objectStorage";
 import { z } from "zod";
-import { voiceIdSchema, voiceQualitySchema, VOICE_QUALITY_TIERS, voices, MUSIC_STYLE_IDS, type TimeFrame, type MusicStyleId, type SyllabusEpisode, type PodcastEngagement, type EnrichedPodcast, type GeneratedPodcast, isTemplateEnabled, resolveNewPodcastTemplate } from "@shared/schema";
-import { enhanceTopicWithContext, searchUpcomingEvents, type TrendingCategory } from "./perplexity";
+import { voiceIdSchema, voices, MUSIC_STYLE_IDS, type TimeFrame, type MusicStyleId, type SyllabusEpisode, type PodcastEngagement, type EnrichedPodcast, type GeneratedPodcast, isTemplateEnabled, resolveNewPodcastTemplate } from "@shared/schema";
+import { searchUpcomingEvents, type TrendingCategory } from "./perplexity";
 import { getTrendingTopicsCached } from "./services/TrendingCache";
 import { enhanceTopicWithContextCached } from "./services/ContextCache";
 import { enhanceTopicCached } from "./services/EnhancementCache";
@@ -26,11 +26,10 @@ import { adminRouter } from "./routes/admin";
 import { trialRouter } from "./routes/trial";
 import { setupAuth, isAuthenticated, requireIdentity } from "./auth";
 import { enforceTierRestrictions } from "./middleware/tierRestrictions";
-import { authLimiter, generationLimiter, uploadLimiter } from "./middleware/security";
-import { ApiError, ApiErrors, handleApiError, asyncHandler } from "./utils/apiError";
-import { logger, createLogger } from "./utils/logger";
-import { paginationSchema, trendingCategorySchema, publicPodcastsQuerySchema } from "./utils/querySchemas";
-import { withTransaction, withAtomicOperation } from "./db/transactions";
+import { generationLimiter, uploadLimiter } from "./middleware/security";
+import { ApiError, ApiErrors, asyncHandler } from "./utils/apiError";
+import { logger } from "./utils/logger";
+import { publicPodcastsQuerySchema } from "./utils/querySchemas";
 import Stripe from "stripe";
 import { getXTrendingTopics, isGrokAvailable } from "./grok";
 import { isQuotaError, isProviderInCooldown, setProviderCooldown } from "./services/providerQuotaGuard";
@@ -46,13 +45,10 @@ import {
   ingestContent,
   summarizeContent,
   getServiceStatus,
-  type ContentSourceType,
   type UnifiedIngestionResult
 } from "./services/ContentIngestion";
 import { 
   orchestrateResearch,
-  detectUrlsInTopic,
-  getCleanTopic,
   type ResearchContext
 } from "./services/ResearchOrchestrator";
 import { buildResearchedTopic } from "./research/researchedTopic";
@@ -72,7 +68,6 @@ import type { GeneratePodcastParams as ScheduledGenerateParams } from "./schedul
 import { startScheduler, runCatchUpJobs, startResumableGenScheduler } from "./scheduler";
 import { googleIndexingService } from "./services/GoogleIndexingService";
 import { ContentModerationService } from "./services/ContentModerationService";
-import { routeLLMRequest } from "./llmRouter";
 import { generateDeepDivePodcast, isNotebookLMEnabled } from "./services/NotebookLMPodcast";
 
 // All podcast styles (available for all templates)

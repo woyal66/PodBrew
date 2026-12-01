@@ -1,8 +1,7 @@
-import { createContext, useContext, useEffect, useState, useCallback, useRef } from "react";
+import { createContext, useContext, useEffect, useState, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
 import type { TierRestrictions } from "@shared/schema";
-import { Capacitor } from "@capacitor/core";
 
 const PERSIST_TOKEN_KEY = "podbrew_auth_token";
 

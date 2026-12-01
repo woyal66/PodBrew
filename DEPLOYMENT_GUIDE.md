@@ -16,6 +16,10 @@ at production:
 npm run db:push
 ```
 
+If it asks **"Do you want to truncate users table?"** (it will, for the new
+`users_feed_token_unique` constraint), choose **"No, add the constraint without
+truncating the table"**. "Yes" deletes every user account.
+
 Then publish. Back up the database first (see "Database" below) if the push reports
 that it will drop or change existing columns.
 

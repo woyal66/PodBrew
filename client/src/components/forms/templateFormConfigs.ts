@@ -1,4 +1,4 @@
-import { type LucideIcon, Globe, Trophy, Calendar, BookOpen, Stethoscope, FileText, BookMarked, Mic } from "lucide-react";
+import { type LucideIcon, Globe, Trophy, Calendar, BookOpen, FileText, BookMarked, Mic } from "lucide-react";
 
 export interface TemplateFormConfig {
   templateId: 'custom' | 'news' | 'sports' | 'events' | 'teachme' | 'documents' | 'stories';

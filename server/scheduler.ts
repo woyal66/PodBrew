@@ -1,5 +1,5 @@
 import { storage } from "./storage";
-import { getUserCredits, checkAndDeductCreditsAtomic, InsufficientCreditsError, refundCredits } from "./creditManager";
+import { checkAndDeductCreditsAtomic, InsufficientCreditsError, refundCredits } from "./creditManager";
 import { podcastCleanupService } from "./services/PodcastCleanupService";
 import { resumePendingJobs, processJobBatch, getPendingJobs } from "./podcast/resumableGenerator";
 import { cleanupExpiredTrialPodcasts } from "./routes/trial";

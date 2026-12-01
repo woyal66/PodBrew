@@ -42,7 +42,9 @@ if [ -z "${DATABASE_URL:-}" ]; then
 fi
 
 echo "[dev-local] Syncing database schema..."
-npx drizzle-kit push --force >/dev/null
+# Output stays visible: drizzle-kit can stop and ask a question (for example
+# before adding a unique constraint). Answer "No ... without truncating".
+npx drizzle-kit push --force
 
 [ "${1:-}" = "--setup" ] && { echo "[dev-local] Setup complete."; exit 0; }
 

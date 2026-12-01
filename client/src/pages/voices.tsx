@@ -13,7 +13,6 @@ import {
   Filter,
   Volume2,
   Heart,
-  Heart as HeartFilled,
   Globe,
   Loader2
 } from "lucide-react";

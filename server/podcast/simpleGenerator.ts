@@ -10,7 +10,7 @@ import { synthesizeText, synthesizeMultiSpeakerDialogue, processEmotionTags, Dia
 import { synthesizeSingleVoice } from './cloudTts';
 import { concatenateWavBuffers, convertWavToMp3, generateSilence, getWavDuration, mixMusicBed } from './audioAssembler';
 import { ObjectStorageService } from '../objectStorage';
-import { getCachedWatermarks, isWatermarkCacheReady } from './watermarkCache';
+import { getCachedWatermarks } from './watermarkCache';
 import { generateMusicClip, defaultMusicStyleForTemplate, isMusicEnabled, type MusicContext } from '../services/LyriaMusic';
 import type { MusicStyleId } from '@shared/schema';
 import * as fs from 'fs';

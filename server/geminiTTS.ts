@@ -1,8 +1,4 @@
 import { GoogleGenAI } from '@google/genai';
-import * as wav from 'wav';
-import * as fs from 'fs';
-import * as path from 'path';
-import * as os from 'os';
 import * as crypto from 'crypto';
 import { concatenateAudioBuffers, convertMp3ToWav } from './audioUtils';
 import { db } from './db';

@@ -1,14 +1,12 @@
 import { useState, useRef, useEffect } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useQuery } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useAnalytics } from "@/hooks/use-analytics";
 import { useTemplateSettings } from "@/hooks/useTemplateSettings";
 import { useGlobalBrewing } from "@/hooks/useGlobalBrewing";
 import { DocumentForm } from "./DocumentForm";
-import { type VoiceId, type GeneratedPodcast, type Voice, type VoiceQuality } from "@shared/schema";
-import { Card, CardContent } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
+import { type Voice } from "@shared/schema";
 import { VoiceSelectionModal, PodcastMood, type VoiceAccent } from "@/components/voice-selection-modal";
 import { MorpheusWizard } from "@/components/MorpheusWizard";
 
