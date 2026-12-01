@@ -40,12 +40,20 @@ export async function nativeGoogleSignIn(): Promise<NativeSignInResult> {
       return { success: false, error: "Google Sign-In plugin not available. Please rebuild the native app with @capgo/capacitor-social-login." };
     }
 
-    await SocialLogin.initialize({
-      google: {
-        webClientId: (window as any).__CAPACITOR_GOOGLE_WEB_CLIENT_ID || undefined,
-        iosClientId: (window as any).__CAPACITOR_GOOGLE_IOS_CLIENT_ID || undefined,
-      },
-    }).catch(() => {});
+    // The Google web client ID must match the server's GOOGLE_CLIENT_ID, or the
+    // server rejects the ID token, so take it from the server.
+    const configResponse = await fetch("/api/auth/google/config", { credentials: "include" });
+    const config = configResponse.ok ? await configResponse.json().catch(() => null) : null;
+    if (!config?.webClientId) {
+      return { success: false, error: "Google sign-in is not set up on the server" };
+    }
+
+    try {
+      await SocialLogin.initialize({ google: { webClientId: config.webClientId } });
+    } catch (initError: any) {
+      console.error("[NativeAuth] Google sign-in setup failed:", initError);
+      return { success: false, error: `Google sign-in setup failed: ${initError?.message || initError}` };
+    }
 
     const result = await SocialLogin.login({
       provider: "google",
