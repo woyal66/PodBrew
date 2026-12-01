@@ -437,6 +437,15 @@ export async function setupAuth(app: Express) {
     });
   });
 
+  // Public Google web client ID for the native app's sign-in plugin (client IDs are not secret).
+  app.get("/api/auth/google/config", (_req, res) => {
+    const webClientId = process.env.GOOGLE_CLIENT_ID;
+    if (!webClientId) {
+      return res.status(503).json({ error: "Google sign-in not configured" });
+    }
+    return res.json({ webClientId });
+  });
+
   app.post("/api/auth/google/native-signin", async (req: any, res) => {
     try {
       const { idToken } = req.body;
