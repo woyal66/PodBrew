@@ -11,32 +11,9 @@ import { db } from "./db";
 import { users } from "@shared/schema";
 import { eq } from "drizzle-orm";
 import { OAuth2Client } from "google-auth-library";
+import { createAuthCode, consumeAuthCode } from "./authCodes";
 
 const TOKEN_TTL = 30 * 24 * 60 * 60; // 30 days in seconds
-
-const authCodes = new Map<string, { userId: string; expiresAt: number }>();
-const AUTH_CODE_TTL = 60_000; // 60 seconds
-
-function generateAuthCode(userId: string): string {
-  const code = crypto.randomBytes(32).toString("hex");
-  authCodes.set(code, { userId, expiresAt: Date.now() + AUTH_CODE_TTL });
-  return code;
-}
-
-function consumeAuthCode(code: string): string | null {
-  const entry = authCodes.get(code);
-  if (!entry) return null;
-  authCodes.delete(code);
-  if (Date.now() > entry.expiresAt) return null;
-  return entry.userId;
-}
-
-setInterval(() => {
-  const now = Date.now();
-  authCodes.forEach((entry, code) => {
-    if (now > entry.expiresAt) authCodes.delete(code);
-  });
-}, 60_000);
 
 function signPersistentToken(userId: string): string {
   const expiresAt = Math.floor(Date.now() / 1000) + TOKEN_TTL;
@@ -288,7 +265,7 @@ export async function setupAuth(app: Express) {
           delete (req.session as any).authSource;
           
           if (user?.id) {
-            const code = generateAuthCode(user.id);
+            const code = createAuthCode(user.id);
             console.log('[Auth] Google OAuth successful, session saved, auth code generated');
             
             if (authSource === 'capacitor') {
