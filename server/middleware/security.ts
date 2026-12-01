@@ -166,6 +166,11 @@ export const antiScrapingMiddleware = (req: Request, res: Response, next: NextFu
   if (req.path.startsWith('/public-objects/')) {
     return next();
   }
+
+  // Podcast feeds are fetched by podcast apps whose user agents often contain "bot" or "crawler"
+  if (req.path.startsWith('/feed/') || req.path.startsWith('/rss/')) {
+    return next();
+  }
   
   if (req.path === '/sitemap.xml' || req.path === '/robots.txt' || 
       req.path === '/favicon.svg' || req.path === '/favicon.png' || req.path === '/favicon.ico' ||

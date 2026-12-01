@@ -74,6 +74,11 @@ export interface IStorage {
   getRecentEditions(categories: string[], sinceDays: number): Promise<DailyEditionWithPodcast[]>;
   setEditionCategories(userId: string, categories: string[]): Promise<void>;
 
+  // Private podcast feed
+  getUserByFeedToken(token: string): Promise<User | undefined>;
+  setFeedToken(userId: string, token: string): Promise<void>;
+  getRecentUserPodcasts(userId: string, categories: string[], sinceDays: number): Promise<GeneratedPodcast[]>;
+
   // User operations for Replit Auth
   getUser(id: string): Promise<User | undefined>;
   upsertUser(user: UpsertUser): Promise<User>;
@@ -405,6 +410,32 @@ export class DatabaseStorage implements IStorage {
 
   async setEditionCategories(userId: string, categories: string[]): Promise<void> {
     await db.update(users).set({ editionCategories: categories, updatedAt: new Date() }).where(eq(users.id, userId));
+  }
+
+  // Private podcast feed
+  async getUserByFeedToken(token: string): Promise<User | undefined> {
+    if (!token) return undefined;
+    const [user] = await db.select().from(users).where(eq(users.feedToken, token));
+    return user;
+  }
+
+  async setFeedToken(userId: string, token: string): Promise<void> {
+    await db.update(users).set({ feedToken: token, updatedAt: new Date() }).where(eq(users.id, userId));
+  }
+
+  async getRecentUserPodcasts(userId: string, categories: string[], sinceDays: number): Promise<GeneratedPodcast[]> {
+    if (categories.length === 0) return [];
+    const since = new Date(Date.now() - sinceDays * 24 * 60 * 60 * 1000);
+    return db
+      .select()
+      .from(generatedPodcasts)
+      .where(and(
+        eq(generatedPodcasts.userId, userId),
+        inArray(generatedPodcasts.templateCategory, categories),
+        gte(generatedPodcasts.timestamp, since),
+      ))
+      .orderBy(desc(generatedPodcasts.timestamp))
+      .limit(100);
   }
 
   // User operations for Replit Auth

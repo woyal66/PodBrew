@@ -58,6 +58,15 @@ import {
 import { buildResearchedTopic } from "./research/researchedTopic";
 import { EDITION_DURATION_MINUTES, EDITION_CATEGORIES, EDITION_CATEGORY_IDS, editionsConfig, type EditionCategory } from "./editions/config";
 import { editionDateFor } from "./editions/schedule";
+import { buildRssXml, parseDurationSeconds, type RssItem } from "./feed/rss";
+import { buildPersonalFeedItems, findFeedOwner, generateFeedToken, FEED_DAYS } from "./feed/personalFeed";
+
+const ENABLED_FEED_TEMPLATES = ['news', 'teachme'] as const;
+
+function requestBaseUrl(req: { headers: Record<string, any> }): string {
+  const protocol = String(req.headers['x-forwarded-proto'] || 'https').split(',')[0];
+  return `${protocol}://${req.headers['host']}`;
+}
 import type { GeneratePodcastParams as ScheduledGenerateParams } from "./scheduler";
 import { startScheduler, runCatchUpJobs, startResumableGenScheduler } from "./scheduler";
 import { googleIndexingService } from "./services/GoogleIndexingService";
@@ -5735,95 +5744,38 @@ ${episodeNumber > 1 && episodeNumber < totalEpisodes ? `Build on previous episod
       }
       
       const episodes = await storage.getShowEpisodes(showId);
-      
-      // Get base URL from request
-      const protocol = req.headers['x-forwarded-proto'] || 'https';
-      const host = req.headers['host'];
-      const baseUrl = `${protocol}://${host}`;
-      
-      // Build RSS XML
-      const pubDate = episodes.length > 0 
-        ? new Date(episodes[0].podcast.timestamp).toUTCString()
-        : new Date().toUTCString();
-      
-      const escapeXml = (str: string) => {
-        return str
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-          .replace(/"/g, '&quot;')
-          .replace(/'/g, '&apos;');
-      };
-      
-      const rssItems = episodes.map((ep, index) => {
+      const baseUrl = requestBaseUrl(req);
+      const abs = (url: string) => (url.startsWith('http') ? url : `${baseUrl}${url}`);
+      const showCoverUrl = show.coverImageUrl ? abs(show.coverImageUrl) : `${baseUrl}/logo.png`;
+
+      const items: RssItem[] = episodes.map((ep, index) => {
         const podcast = ep.podcast;
-        const epNum = ep.episodeNumber || index + 1;
-        const title = podcast.title || podcast.topic;
-        const description = podcast.description || `Episode about ${podcast.topic}`;
-        const audioUrl = podcast.audioUrl.startsWith('http') 
-          ? podcast.audioUrl 
-          : `${baseUrl}${podcast.audioUrl}`;
-        const coverUrl = podcast.coverImageUrl?.startsWith('http')
-          ? podcast.coverImageUrl
-          : podcast.coverImageUrl ? `${baseUrl}${podcast.coverImageUrl}` : show.coverImageUrl;
-        
-        // Parse duration (format: "MM:SS" or "HH:MM:SS")
-        const durationParts = podcast.duration.split(':');
-        let durationSeconds = 0;
-        if (durationParts.length === 2) {
-          durationSeconds = parseInt(durationParts[0]) * 60 + parseInt(durationParts[1]);
-        } else if (durationParts.length === 3) {
-          durationSeconds = parseInt(durationParts[0]) * 3600 + parseInt(durationParts[1]) * 60 + parseInt(durationParts[2]);
-        }
-        
-        return `
-    <item>
-      <title>${escapeXml(title)}</title>
-      <description><![CDATA[${description}]]></description>
-      <pubDate>${new Date(podcast.timestamp).toUTCString()}</pubDate>
-      <enclosure url="${escapeXml(audioUrl)}" type="audio/mpeg" length="0"/>
-      <guid isPermaLink="false">${podcast.id}</guid>
-      <itunes:duration>${durationSeconds}</itunes:duration>
-      <itunes:episode>${epNum}</itunes:episode>
-      ${ep.seasonNumber ? `<itunes:season>${ep.seasonNumber}</itunes:season>` : ''}
-      ${coverUrl ? `<itunes:image href="${escapeXml(coverUrl)}"/>` : ''}
-      <itunes:explicit>${show.explicit ? 'yes' : 'no'}</itunes:explicit>
-    </item>`;
-      }).join('\n');
-      
-      const feedUrl = `${baseUrl}/rss/${showId}`;
-      const showCoverUrl = show.coverImageUrl?.startsWith('http')
-        ? show.coverImageUrl
-        : show.coverImageUrl ? `${baseUrl}${show.coverImageUrl}` : `${baseUrl}/logo.png`;
-      
-      const rss = `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" 
-     xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"
-     xmlns:atom="http://www.w3.org/2005/Atom"
-     xmlns:content="http://purl.org/rss/1.0/modules/content/">
-  <channel>
-    <title>${escapeXml(show.name)}</title>
-    <description><![CDATA[${show.description || `A podcast created with PodBrew`}]]></description>
-    <language>${show.language}</language>
-    <link>${show.websiteUrl || baseUrl}</link>
-    <atom:link href="${feedUrl}" rel="self" type="application/rss+xml"/>
-    <lastBuildDate>${pubDate}</lastBuildDate>
-    <pubDate>${pubDate}</pubDate>
-    
-    <itunes:author>${escapeXml(show.author || 'PodBrew Creator')}</itunes:author>
-    <itunes:owner>
-      <itunes:name>${escapeXml(show.author || 'PodBrew Creator')}</itunes:name>
-      ${show.email ? `<itunes:email>${escapeXml(show.email)}</itunes:email>` : ''}
-    </itunes:owner>
-    <itunes:image href="${escapeXml(showCoverUrl)}"/>
-    <itunes:category text="${escapeXml(show.category || 'Technology')}">
-      ${show.subcategory ? `<itunes:category text="${escapeXml(show.subcategory)}"/>` : ''}
-    </itunes:category>
-    <itunes:explicit>${show.explicit ? 'yes' : 'no'}</itunes:explicit>
-    <itunes:type>episodic</itunes:type>
-${rssItems}
-  </channel>
-</rss>`;
+        return {
+          guid: podcast.id,
+          title: podcast.title || podcast.topic,
+          description: podcast.description || `Episode about ${podcast.topic}`,
+          audioUrl: abs(podcast.audioUrl),
+          pubDate: new Date(podcast.timestamp),
+          durationSeconds: parseDurationSeconds(podcast.duration),
+          episode: ep.episodeNumber || index + 1,
+          season: ep.seasonNumber || undefined,
+          imageUrl: podcast.coverImageUrl ? abs(podcast.coverImageUrl) : showCoverUrl,
+        };
+      });
+
+      const rss = buildRssXml({
+        title: show.name,
+        description: show.description || 'A podcast created with PodBrew',
+        language: show.language,
+        link: show.websiteUrl || baseUrl,
+        feedUrl: `${baseUrl}/rss/${showId}`,
+        author: show.author || 'PodBrew Creator',
+        email: show.email || undefined,
+        imageUrl: showCoverUrl,
+        category: show.category || 'Technology',
+        subcategory: show.subcategory || undefined,
+        explicit: !!show.explicit,
+      }, items);
       
       res.setHeader('Content-Type', 'application/rss+xml; charset=utf-8');
       res.send(rss);
@@ -5832,6 +5784,57 @@ ${rssItems}
       res.status(500).send("Error generating RSS feed");
     }
   });
+
+  // ============================================================
+  // PRIVATE PODCAST FEED (car playback): secret-token RSS URL per user
+  // ============================================================
+  app.get("/feed/:token.xml", async (req, res) => {
+    try {
+      const owner = await findFeedOwner(req.params.token, storage);
+      if (!owner) return res.status(404).send("Feed not found");
+
+      const baseUrl = requestBaseUrl(req);
+      const [editions, ownPodcasts] = await Promise.all([
+        storage.getRecentEditions(owner.editionCategories ?? [], FEED_DAYS),
+        storage.getRecentUserPodcasts(owner.id, [...ENABLED_FEED_TEMPLATES], FEED_DAYS),
+      ]);
+      const items = buildPersonalFeedItems({ editions, ownPodcasts, ownerId: owner.id, baseUrl });
+      const rss = buildRssXml({
+        title: 'PodBrew Daily',
+        description: 'Your daily news editions and PodBrew podcasts.',
+        language: 'en',
+        link: baseUrl,
+        feedUrl: `${baseUrl}/feed/${req.params.token}.xml`,
+        imageUrl: `${baseUrl}/logo.png`,
+        category: 'News',
+      }, items);
+
+      res.setHeader('Content-Type', 'application/rss+xml; charset=utf-8');
+      res.setHeader('Cache-Control', 'private, max-age=900');
+      res.setHeader('X-Robots-Tag', 'noindex');
+      res.send(rss);
+    } catch (error) {
+      console.error("Error generating personal feed:", error);
+      res.status(500).send("Error generating feed");
+    }
+  });
+
+  app.get("/api/feed", isAuthenticated, asyncHandler(async (req, res) => {
+    const user = await storage.getUser((req as any).user.id);
+    if (!user) throw ApiErrors.notFound("User not found");
+    let token = user.feedToken;
+    if (!token) {
+      token = generateFeedToken();
+      await storage.setFeedToken(user.id, token);
+    }
+    return res.json({ url: `${requestBaseUrl(req)}/feed/${token}.xml` });
+  }));
+
+  app.post("/api/feed/regenerate", isAuthenticated, asyncHandler(async (req, res) => {
+    const token = generateFeedToken();
+    await storage.setFeedToken((req as any).user.id, token);
+    return res.json({ url: `${requestBaseUrl(req)}/feed/${token}.xml` });
+  }));
 
   // NOTE: The legacy POST /api/voice-assistant/parse endpoint was removed in Apr 2026.
   // Voice intent parsing is now handled end-to-end by the Gemini Live streaming pipeline

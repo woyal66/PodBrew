@@ -141,6 +141,7 @@ export const users = pgTable("users", {
   stripeSubscriptionId: varchar("stripe_subscription_id"), // Active Stripe subscription ID
   locationEnabled: boolean("location_enabled").notNull().default(false), // Enable location-aware content
   locationCity: varchar("location_city"), // User's city for local news/weather/events
+  feedToken: varchar("feed_token").unique(), // Secret token for the private podcast (car) feed
   editionCategories: text("edition_categories").array().notNull().default(sql`'{world,technology}'::text[]`), // Daily editions the user follows
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
