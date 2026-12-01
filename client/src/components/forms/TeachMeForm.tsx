@@ -1,4 +1,4 @@
-import { type VoiceId, type Voice } from "@shared/schema";
+import { type Voice } from "@shared/schema";
 import { TemplateFormLayout } from "./TemplateFormLayout";
 import { teachMeTemplateConfig } from "./templateFormConfigs";
 

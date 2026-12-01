@@ -14,7 +14,7 @@ import { db } from '../db';
 import { pendingGenerations, PendingGeneration } from '@shared/schema';
 import { generateScript, ScriptSegment } from './scriptBuilder';
 import { synthesizeText, synthesizeMultiSpeakerDialogue, DialogueSegment, MultiSpeakerConfig, deriveSeedFromId } from './ttsAdapter';
-import { concatenateWavBuffers, convertWavToMp3, generateSilence, getWavDuration } from './audioAssembler';
+import { concatenateWavBuffers, convertWavToMp3, getWavDuration } from './audioAssembler';
 import { ObjectStorageService } from '../objectStorage';
 
 // TTS batching configuration

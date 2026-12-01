@@ -25,7 +25,6 @@ import {
   ChevronDown,
   ChevronUp,
   Loader2,
-  Minus,
   RefreshCw,
   Music2,
 } from "lucide-react";

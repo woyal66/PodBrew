@@ -1,4 +1,4 @@
-import { ingestContent, type UnifiedIngestionResult } from './ContentIngestion';
+import { ingestContent } from './ContentIngestion';
 import { gatherRealTimeContent } from '../perplexity';
 import { researchWithGeminiSearch } from '../research/geminiSearch';
 import { isGrokAvailable, getNewsContextFromGrok } from '../grok';

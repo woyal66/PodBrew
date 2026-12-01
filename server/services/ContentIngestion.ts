@@ -3,7 +3,7 @@ import grok, { GROK_MODEL, isGrokAvailable } from '../grok';
 import { YoutubeTranscript } from 'youtube-transcript';
 import { podcastIndexClient, type EpisodeResult } from './PodcastIndexClient';
 import { audioTranscriptionService } from './AudioTranscriptionService';
-import { transcriptCache, type CachedTranscript } from './TranscriptCache';
+import { transcriptCache } from './TranscriptCache';
 import { gatherRealTimeContent } from '../perplexity';
 import OpenAI from 'openai';
 

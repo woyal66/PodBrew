@@ -15,7 +15,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
-import { type VoiceId, type Voice } from "@shared/schema";
+import { type Voice } from "@shared/schema";
 import { TemplateFormLayout } from "./TemplateFormLayout";
 import { documentsTemplateConfig } from "./templateFormConfigs";
 import { useQuery } from "@tanstack/react-query";

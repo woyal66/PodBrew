@@ -2,22 +2,11 @@ import { useState, useEffect, useRef } from "react";
 import { Helmet } from "react-helmet";
 import { 
   Settings as SettingsIcon, 
-  CreditCard, 
-  AlertCircle, 
   Loader2, 
-  ExternalLink, 
   Volume2, 
   Bell, 
   MapPin,
-  Check,
-  Globe,
-  ChevronDown,
-  ChevronLeft,
   ChevronRight,
-  Sparkles,
-  Crown,
-  Zap,
-  Clock,
   User,
   Rss,
   Upload,
@@ -30,22 +19,13 @@ import { getVersionString } from "@/lib/version";
 import { DistributionSettings } from "@/components/distribution-settings";
 import { EditionPreferences } from "@/components/EditionPreferences";
 import { CarFeedCard } from "@/components/CarFeedCard";
-import { TtsQuotaStatus } from "@/components/tts-quota-status";
-import { LlmUsageStats } from "@/components/llm-usage-stats";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -54,17 +34,6 @@ import { useCurrency } from "@/contexts/currency-context";
 import { useLocation } from "wouter";
 import { SUBSCRIPTION_PLANS } from "@shared/schema";
 import { getGuestIdentity, setGuestDisplayName, type GuestIdentity } from "@/lib/guestIdentity";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
 
 // Free and Plus for new sign-ups; legacy tiers stay so existing subscribers see their plan.
 const pricingTiers = [

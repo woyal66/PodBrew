@@ -13,10 +13,7 @@ import {
   Clock, 
   Sparkles, 
   CheckCircle2,
-  Headphones,
-  Mic,
-  Library
-} from "lucide-react";
+  Headphones} from "lucide-react";
 import { FcGoogle } from "react-icons/fc";
 import { useState } from "react";
 import { nativeGoogleSignIn } from "@/lib/native-auth";

@@ -1,4 +1,4 @@
-import { enhanceSSML, moodToVoiceStyle, type GoogleVoiceStyle, type SSMLEnhancementOptions } from './ssmlEnhancer';
+import { enhanceSSML, moodToVoiceStyle, type SSMLEnhancementOptions } from './ssmlEnhancer';
 
 export type EmotionType =
   // Core emotions

@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Database, Lock, CheckCircle2, XCircle, Loader2, LogOut, Users, Search, AlertCircle, Trash2, BarChart2, Mic, Play, MessageSquare, ThumbsUp, UserCircle, TrendingUp, Calendar } from "lucide-react";
+import { Database, Lock, CheckCircle2, XCircle, Loader2, LogOut, Users, Search, AlertCircle, Trash2, BarChart2, Mic, Play, MessageSquare, UserCircle, TrendingUp, Calendar } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";

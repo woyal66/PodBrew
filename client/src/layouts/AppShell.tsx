@@ -9,7 +9,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { 
   Sidebar, 
   SidebarContent, 
-  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
   SidebarGroupLabel,
@@ -19,18 +18,14 @@ import {
   SidebarMenuItem,
   SidebarProvider,
   SidebarTrigger,
-  useSidebar,
 } from "@/components/ui/sidebar";
 import { 
   Home, 
-  Headphones, 
   Library, 
   Plus,
   Mic2,
   Settings, 
-  Search,
   ListMusic,
-  Sparkles,
 } from "lucide-react";
 import { ReactNode } from "react";
 import podbrewIconPath from "@assets/icon_1773727280971.png";

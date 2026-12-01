@@ -6,7 +6,7 @@ import { useAnalytics } from "@/hooks/use-analytics";
 import { useGlobalBrewing } from "@/hooks/useGlobalBrewing";
 import { useTemplateSettings } from "@/hooks/useTemplateSettings";
 import { NewsForm } from "./NewsForm";
-import { type GeneratedPodcast, type Voice, type VoiceQuality, type NewsPreset } from "@shared/schema";
+import { type Voice, type NewsPreset } from "@shared/schema";
 import { VoiceSelectionModal, PodcastMood, type VoiceAccent } from "@/components/voice-selection-modal";
 import { MorpheusWizard } from "@/components/MorpheusWizard";
 import { PresetSetupModal } from "../PresetSetupModal";

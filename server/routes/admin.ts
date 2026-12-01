@@ -1,11 +1,11 @@
 import { Router } from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import { db } from '../db';
-import { voices, prosodyPresets, users, generatedPodcasts, comments, podcastLikes } from '@shared/schema';
+import { voices, prosodyPresets, users, generatedPodcasts } from '@shared/schema';
 import { getAllCuratedVoices } from '../utils/curatedVoices';
 import { getProsodyPresetSeeds } from '../utils/prosodyTemplates';
 import { voicePreviewService } from '../services/VoicePreviewService';
-import { eq, desc, and, ne, sql, or, isNull } from 'drizzle-orm';
+import { eq, desc, and, ne, sql } from 'drizzle-orm';
 import Stripe from 'stripe';
 
 export const adminRouter = Router();

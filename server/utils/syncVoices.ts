@@ -6,7 +6,7 @@
  */
 
 import { db } from '../db';
-import { voices, voiceFavorites } from '@shared/schema';
+import { voices } from '@shared/schema';
 import { getAllCuratedVoices } from './curatedVoices';
 import { eq, notInArray, sql, isNull, or, like } from 'drizzle-orm';
 import { generateImage } from '../gemini';
