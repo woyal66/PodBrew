@@ -56,6 +56,9 @@ import {
   type ResearchContext
 } from "./services/ResearchOrchestrator";
 import { buildResearchedTopic } from "./research/researchedTopic";
+import { EDITION_DURATION_MINUTES, EDITION_CATEGORIES, EDITION_CATEGORY_IDS, editionsConfig, type EditionCategory } from "./editions/config";
+import { editionDateFor } from "./editions/schedule";
+import type { GeneratePodcastParams as ScheduledGenerateParams } from "./scheduler";
 import { startScheduler, runCatchUpJobs, startResumableGenScheduler } from "./scheduler";
 import { googleIndexingService } from "./services/GoogleIndexingService";
 import { ContentModerationService } from "./services/ContentModerationService";
@@ -5843,8 +5846,7 @@ ${rssItems}
   attachVoiceAssistantWebSocket(httpServer);
 
   // Start the scheduler for auto-generation and cleanup jobs
-  startScheduler({
-    generatePodcast: async (params) => {
+  const scheduledGenerate = async (params: ScheduledGenerateParams) => {
       const {
         userId,
         topic,
@@ -5929,9 +5931,52 @@ ${rssItems}
       }
       
       return podcast;
-    }
+  };
+
+  startScheduler({
+    generatePodcast: scheduledGenerate,
+    // Shared daily editions: 5 minutes, one host, public, no owner, no credits.
+    generateEdition: async (topic, _category) => {
+      const podcast = await scheduledGenerate({
+        userId: null,
+        topic,
+        templateCategory: 'news',
+        durationMinutes: EDITION_DURATION_MINUTES,
+        languageComplexity: 6,
+        numPeople: 1,
+        podcastStyle: 'news',
+        coHostPersonality: 'executive',
+        podcastMood: 'balanced',
+        language: 'en',
+        selectedVoiceIds: [],
+        isPublic: true,
+        creditCost: 0,
+      });
+      return { podcastId: podcast.id };
+    },
   });
   
+  // ============================================================
+  // SHARED DAILY EDITIONS
+  // ============================================================
+  app.get("/api/editions/today", asyncHandler(async (_req, res) => {
+    const { timezone } = editionsConfig();
+    const editions = await storage.getEditionsForDate(editionDateFor(new Date(), timezone));
+    return res.json(editions.map((e) => ({ ...e, label: EDITION_CATEGORIES[e.category as EditionCategory]?.label ?? e.category })));
+  }));
+
+  app.get("/api/editions/preferences", isAuthenticated, asyncHandler(async (req, res) => {
+    const user = await storage.getUser((req as any).user.id);
+    return res.json({ categories: user?.editionCategories ?? [], available: EDITION_CATEGORY_IDS.map((id) => ({ id, label: EDITION_CATEGORIES[id].label })) });
+  }));
+
+  app.put("/api/editions/preferences", isAuthenticated, asyncHandler(async (req, res) => {
+    const body = z.object({ categories: z.array(z.enum(EDITION_CATEGORY_IDS as [EditionCategory, ...EditionCategory[]])).max(EDITION_CATEGORY_IDS.length) }).parse(req.body);
+    const categories = Array.from(new Set(body.categories));
+    await storage.setEditionCategories((req as any).user.id, categories);
+    return res.json({ categories });
+  }));
+
   // ============================================================
   // FEATURES ENDPOINT — returns runtime feature flags for the frontend
   // ============================================================

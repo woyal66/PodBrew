@@ -3,6 +3,8 @@ import { getUserCredits, checkAndDeductCreditsAtomic, InsufficientCreditsError, 
 import { podcastCleanupService } from "./services/PodcastCleanupService";
 import { resumePendingJobs, processJobBatch, getPendingJobs } from "./podcast/resumableGenerator";
 import { cleanupExpiredTrialPodcasts } from "./routes/trial";
+import { runDueEditions } from "./editions/generateEditions";
+import type { EditionCategory } from "./editions/config";
 import type { NewsPreset, FavoriteTopic, TeachmePreset, SyllabusEpisode } from "@shared/schema";
 
 const SCHEDULER_INTERVAL_MS = 60 * 1000; // Check every minute
@@ -13,12 +15,14 @@ let schedulerInterval: NodeJS.Timeout | null = null;
 let cleanupInterval: NodeJS.Timeout | null = null;
 let resumableGenInterval: NodeJS.Timeout | null = null;
 
-interface SchedulerContext {
+export interface SchedulerContext {
   generatePodcast: (params: GeneratePodcastParams) => Promise<any>;
+  /** Generates one shared daily edition (public, no owner, no credits). */
+  generateEdition?: (topic: string, category: EditionCategory) => Promise<{ podcastId: string }>;
 }
 
-interface GeneratePodcastParams {
-  userId: string;
+export interface GeneratePodcastParams {
+  userId: string | null; // null only for shared daily editions
   topic: string;
   templateCategory: string;
   durationMinutes: number;
@@ -420,6 +424,14 @@ export function startScheduler(context: SchedulerContext): void {
   // Run auto-generation check every minute
   schedulerInterval = setInterval(() => {
     checkAutoGenerationJobs(context);
+    if (context.generateEdition) {
+      // Fire-and-forget: an edition takes minutes; runDueEditions guards against overlapping ticks.
+      runDueEditions(new Date(), { generate: context.generateEdition, storage })
+        .then(({ created, failed }) => {
+          if (created.length || failed.length) console.log(`[Scheduler] Editions created: [${created}] failed: [${failed}]`);
+        })
+        .catch((error) => console.error('[Scheduler] Edition run failed:', error));
+    }
   }, SCHEDULER_INTERVAL_MS);
 
   // Run cleanup every hour

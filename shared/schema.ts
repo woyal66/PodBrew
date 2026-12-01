@@ -141,6 +141,7 @@ export const users = pgTable("users", {
   stripeSubscriptionId: varchar("stripe_subscription_id"), // Active Stripe subscription ID
   locationEnabled: boolean("location_enabled").notNull().default(false), // Enable location-aware content
   locationCity: varchar("location_city"), // User's city for local news/weather/events
+  editionCategories: text("edition_categories").array().notNull().default(sql`'{world,technology}'::text[]`), // Daily editions the user follows
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
@@ -162,6 +163,21 @@ export const upsertUserSchema = z.object({
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type UpsertUser = z.infer<typeof upsertUserSchema>;
 export type User = typeof users.$inferSelect;
+
+// Shared daily news editions: one podcast per category per day, generated once for everyone.
+export const dailyEditions = pgTable("daily_editions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  category: varchar("category").notNull(),
+  editionDate: varchar("edition_date", { length: 10 }).notNull(), // YYYY-MM-DD in EDITIONS_TIMEZONE
+  podcastId: varchar("podcast_id").notNull().references(() => generatedPodcasts.id, { onDelete: 'cascade' }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => [
+  unique("daily_editions_category_date_unique").on(table.category, table.editionDate),
+]);
+
+export type DailyEdition = typeof dailyEditions.$inferSelect;
+export type InsertDailyEdition = typeof dailyEditions.$inferInsert;
+export type DailyEditionWithPodcast = DailyEdition & { podcast: GeneratedPodcast };
 
 export const subscriptions = pgTable("subscriptions", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
