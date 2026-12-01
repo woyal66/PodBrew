@@ -1,5 +1,6 @@
 import { ingestContent, type UnifiedIngestionResult } from './ContentIngestion';
 import { gatherRealTimeContent } from '../perplexity';
+import { researchWithGeminiSearch } from '../research/geminiSearch';
 import { isGrokAvailable, getNewsContextFromGrok } from '../grok';
 import type { GenerationParams } from '@shared/schema';
 import crypto from 'crypto';
@@ -283,10 +284,23 @@ export async function orchestrateResearch(
         stages[2].result = 'Research unavailable';
       }
     } else {
-      if (!isPerplexityConfigured()) {
-        stages[2].status = 'skipped';
-        stages[2].result = 'Perplexity API key not configured';
-        console.log('[ResearchOrchestrator] Perplexity research skipped: API key not configured');
+      if (enablePerplexityResearch && !isPerplexityConfigured()) {
+        // No Perplexity key: research with Gemini + Google Search grounding instead.
+        const researchPromptFn = TEMPLATE_RESEARCH_PROMPTS[templateCategory] || TEMPLATE_RESEARCH_PROMPTS.custom;
+        const location = locationEnabled ? locationCity : null;
+        const researchQuery = researchPromptFn(cleanTopic || topic, location);
+        try {
+          console.log(`[ResearchOrchestrator] Running Gemini Search research for: ${templateCategory}`);
+          const research = await researchWithGeminiSearch(researchQuery, { timeFrame });
+          context.perplexityResearch = { content: research.content, citations: research.citations, query: researchQuery };
+          stages[2].status = 'completed';
+          stages[2].completedAt = Date.now();
+          stages[2].result = `${research.content.split(/\s+/).length} words, ${research.citations.length} citations (Gemini Search)`;
+        } catch (error) {
+          console.error('[ResearchOrchestrator] Gemini Search research failed:', error);
+          stages[2].status = 'failed';
+          stages[2].result = 'Research unavailable';
+        }
       } else {
         stages[2].status = 'skipped';
         stages[2].result = 'Research disabled by options';

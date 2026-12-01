@@ -55,6 +55,7 @@ import {
   getCleanTopic,
   type ResearchContext
 } from "./services/ResearchOrchestrator";
+import { buildResearchedTopic } from "./research/researchedTopic";
 import { startScheduler, runCatchUpJobs, startResumableGenScheduler } from "./scheduler";
 import { googleIndexingService } from "./services/GoogleIndexingService";
 import { ContentModerationService } from "./services/ContentModerationService";
@@ -585,10 +586,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
             ? await db.select().from(voices).where(inArray(voices.id, params.selectedVoiceIds))
             : [];
           
+          // Scheduled briefs research current news first (generatePodcast itself does not)
+          const researched = ['news', 'teachme'].includes(params.templateCategory)
+            ? await buildResearchedTopic(params.topic, params.templateCategory, { durationMinutes: params.durationMinutes })
+            : { topic: params.topic, citations: [] as string[] };
+
           // Run podcast generation, title generation, and cover art in parallel
           const [podcastResult, title, coverImageUrl] = await Promise.all([
             generatePodcast(
-              params.topic,
+              researched.topic,
               params.durationMinutes,
               params.languageComplexity,
               params.numPeople,
@@ -625,7 +631,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             templateCategory: params.templateCategory,
             voiceQuality: 'premium',
             creditsCost: params.creditCost,
-            citations: citations || [],
+            citations: Array.from(new Set([...(citations || []), ...researched.citations])),
             generationParams: params
           });
           
@@ -5859,10 +5865,15 @@ ${rssItems}
         ? await db.select().from(voices).where(inArray(voices.id, selectedVoiceIds))
         : [];
       
+      // Scheduled briefs research current news first (generatePodcast itself does not)
+      const researched = ['news', 'teachme'].includes(templateCategory)
+        ? await buildResearchedTopic(topic, templateCategory, { durationMinutes })
+        : { topic, citations: [] as string[] };
+
       // Run podcast generation, title generation, and cover art in parallel
       const [podcastResult, title, coverImageUrl] = await Promise.all([
         generatePodcast(
-          topic,
+          researched.topic,
           durationMinutes,
           languageComplexity,
           numPeople,
@@ -5899,7 +5910,7 @@ ${rssItems}
         templateCategory,
         voiceQuality: 'premium',
         creditsCost: params.creditCost,
-        citations: citations || [],
+        citations: Array.from(new Set([...(citations || []), ...researched.citations])),
         generationParams: {
           durationMinutes,
           languageComplexity,
