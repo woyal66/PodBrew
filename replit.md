@@ -1,7 +1,14 @@
 # PodBrew - AI Podcast Generator
 
 ## Overview
-PodBrew is a mobile-first, Spotify-inspired single-page application for generating customizable AI podcasts from text topics. It allows users to create professional-quality podcasts (2-60 minutes) using advanced text-to-speech, manage them in a library, and store them in the cloud. The platform aims to be a leading AI podcast app with a clean, modern, and mobile-optimized design, focusing on product-led growth, and offers advanced features like multi-speaker synthesis, AI-generated content sourcing, and robust podcast distribution.
+PodBrew is a mobile-first app for daily news and learning on the commute: say "teach me about this topic" or "what's the latest on this" and listen hands-free in the car. Refocused in December 2026 (spec: `docs/superpowers/specs/2026-11-30-podbrew-refocus.md`) to keep running costs minimal:
+- **Shared daily editions:** World, Business, Technology, Science and Sport, generated once each morning (05:00 Sydney by default) for everyone.
+- **Two templates:** Daily Brief (news) and Teach Me. News is researched with Gemini + Google Search when no Perplexity key is set. Ask AI Doctor was removed.
+- **Private car feed:** each user has a secret RSS link for Apple Podcasts, Spotify, Android Auto and CarPlay.
+- **Cheap voices:** one host uses Google Cloud TTS (Chirp 3 HD); two-host dialogue uses Gemini with clipped chunks retried.
+- **Two plans for new sign-ups:** Free and Plus ($4.99/month, 20 new minutes a day). Existing subscribers keep legacy plans.
+
+Original description: a Spotify-inspired single-page application for generating customizable AI podcasts from text topics, with a library, cloud storage, multi-speaker synthesis and podcast distribution.
 
 ## User Preferences
 - I want iterative development.
