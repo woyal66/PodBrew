@@ -11,6 +11,7 @@
  */
 
 import { GoogleGenAI } from '@google/genai';
+import { wavDurationSeconds, isLikelyClipped } from './clipGuard';
 import { spawn } from 'child_process';
 import { createRequire } from 'module';
 import { getLanguageName } from './languageUtils';
@@ -21,10 +22,10 @@ const sbd = require('sbd');
 // SSML rate control helps but doesn't fully prevent drift - chunk size is key
 // 1500 chars (~1.5 min) keeps drift imperceptible; 2000+ causes audible drift
 const CHUNK_SIZE = 1500; // ~1.5 minutes per chunk - optimal for drift prevention
-const CHUNK_SIZE_MULTISPEAKER = 2100; // ~2 min per chunk — larger chunks cause voice clipping on Gemini 2.5
+const CHUNK_SIZE_MULTISPEAKER = 1100; // ~1 min per chunk — longer chunks clip on Gemini 2.5; clipped chunks are retried (clipGuard)
 const TARGET_SAMPLE_RATE = 24000; // Standard sample rate for Gemini TTS
 const PARALLEL_LIMIT = 6; // Increased to compensate for more chunks from smaller size
-const TTS_MODEL = 'gemini-2.5-flash-preview-tts';
+const TTS_MODEL = process.env.GEMINI_TTS_MODEL || 'gemini-2.5-flash-preview-tts';
 
 /**
  * Per-template TTS sampling temperature.
@@ -1181,7 +1182,24 @@ export async function synthesizeMultiSpeakerDialogue(
     
     console.log(`[TTS-MultiSpeaker] Chunk ${i + 1}/${dialogueChunks.length}: ${chunkSegments.length} segments, ${dialogueText.length} chars`);
     
-    const wavBuffer = await synthesizeMultiSpeakerChunk(dialogueText, config, i, dialogueChunks.length, temperature, seed);
+    let wavBuffer = await synthesizeMultiSpeakerChunk(dialogueText, config, i, dialogueChunks.length, temperature, seed);
+
+    // Gemini sometimes cuts dialogue short. Retry clipped chunks up to 2 more times, keep the longest.
+    const spokenText = processedSegments.map(seg => seg.text).join(' ');
+    const firstSeconds = wavDurationSeconds(wavBuffer);
+    let bestSeconds = firstSeconds;
+    for (let attempt = 1; attempt <= 2 && isLikelyClipped(spokenText, bestSeconds); attempt++) {
+      try {
+        const retry = await synthesizeMultiSpeakerChunk(dialogueText, config, i, dialogueChunks.length, temperature, seed + attempt);
+        const retrySeconds = wavDurationSeconds(retry);
+        if (retrySeconds > bestSeconds) { wavBuffer = retry; bestSeconds = retrySeconds; }
+      } catch (error) {
+        console.warn(`[TTS-MultiSpeaker] Retry ${attempt} for chunk ${i + 1} failed:`, error instanceof Error ? error.message : error);
+      }
+    }
+    if (bestSeconds !== firstSeconds || isLikelyClipped(spokenText, bestSeconds)) {
+      console.warn(`[TTS-MultiSpeaker] Chunk ${i + 1} looked clipped: first ${firstSeconds.toFixed(1)}s, kept ${bestSeconds.toFixed(1)}s`);
+    }
     wavBuffers.push(wavBuffer);
   }
 
