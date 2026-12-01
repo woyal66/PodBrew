@@ -61,6 +61,10 @@ project; on failure it falls back to Gemini TTS.
 
 ## Gotchas
 
+- Schema changes reach production only via `npm run db:push` against the production
+  database, run before publishing (see `DEPLOYMENT_GUIDE.md`). Deploying first breaks
+  sign-in because user queries name the new columns.
+
 - Files imported via `@assets/...` live in `attached_assets/`; a missing one breaks
   the build.
 - The dev-login routes in `server/auth.ts` sign in as the owner's account. They must

@@ -170,7 +170,7 @@ export const dailyEditions = pgTable("daily_editions", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   category: varchar("category").notNull(),
   editionDate: varchar("edition_date", { length: 10 }).notNull(), // YYYY-MM-DD in EDITIONS_TIMEZONE
-  podcastId: varchar("podcast_id").notNull().references(() => generatedPodcasts.id, { onDelete: 'cascade' }),
+  podcastId: varchar("podcast_id").references(() => generatedPodcasts.id, { onDelete: 'cascade' }), // null while generating (a claim)
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (table) => [
   unique("daily_editions_category_date_unique").on(table.category, table.editionDate),
@@ -178,7 +178,7 @@ export const dailyEditions = pgTable("daily_editions", {
 
 export type DailyEdition = typeof dailyEditions.$inferSelect;
 export type InsertDailyEdition = typeof dailyEditions.$inferInsert;
-export type DailyEditionWithPodcast = DailyEdition & { podcast: GeneratedPodcast };
+export type DailyEditionWithPodcast = DailyEdition & { podcastId: string; podcast: GeneratedPodcast };
 
 export const subscriptions = pgTable("subscriptions", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -471,6 +471,15 @@ export const ENABLED_TEMPLATES = ['news', 'teachme'] as const;
 export type EnabledTemplate = typeof ENABLED_TEMPLATES[number];
 export function isTemplateEnabled(category: string): category is EnabledTemplate {
   return (ENABLED_TEMPLATES as readonly string[]).includes(category);
+}
+
+/** Category for a new podcast request: missing → teachme; retired → refused. */
+export function resolveNewPodcastTemplate(
+  raw: string | null | undefined,
+): { ok: true; category: EnabledTemplate } | { ok: false; message: string } {
+  if (!raw) return { ok: true, category: 'teachme' };
+  if (isTemplateEnabled(raw)) return { ok: true, category: raw };
+  return { ok: false, message: 'This template is no longer available' };
 }
 
 export const templateCategorySchema = z.enum([

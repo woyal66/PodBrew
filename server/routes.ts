@@ -7,7 +7,7 @@ import { generatePodcastLegacy as generatePodcast } from "./podcast/simpleGenera
 import { generateOrGetCoverArt, generatePlaylistCoverArt } from "./services/CoverArtCache";
 import { ObjectStorageService } from "./objectStorage";
 import { z } from "zod";
-import { voiceIdSchema, voiceQualitySchema, VOICE_QUALITY_TIERS, voices, MUSIC_STYLE_IDS, type TimeFrame, type MusicStyleId, type SyllabusEpisode, type PodcastEngagement, type EnrichedPodcast, type GeneratedPodcast, isTemplateEnabled } from "@shared/schema";
+import { voiceIdSchema, voiceQualitySchema, VOICE_QUALITY_TIERS, voices, MUSIC_STYLE_IDS, type TimeFrame, type MusicStyleId, type SyllabusEpisode, type PodcastEngagement, type EnrichedPodcast, type GeneratedPodcast, isTemplateEnabled, resolveNewPodcastTemplate } from "@shared/schema";
 import { enhanceTopicWithContext, searchUpcomingEvents, type TrendingCategory } from "./perplexity";
 import { getTrendingTopicsCached } from "./services/TrendingCache";
 import { enhanceTopicWithContextCached } from "./services/ContextCache";
@@ -58,7 +58,7 @@ import {
 import { buildResearchedTopic } from "./research/researchedTopic";
 import { EDITION_DURATION_MINUTES, EDITION_CATEGORIES, EDITION_CATEGORY_IDS, editionsConfig, type EditionCategory } from "./editions/config";
 import { editionDateFor } from "./editions/schedule";
-import { checkUserDailyCap } from "./billing/dailyCap";
+import { reserveDailyMinutes } from "./billing/dailyCap";
 import { buildRssXml, parseDurationSeconds, type RssItem } from "./feed/rss";
 import { buildPersonalFeedItems, findFeedOwner, generateFeedToken, FEED_DAYS } from "./feed/personalFeed";
 
@@ -2065,8 +2065,13 @@ Suggestions: 3 short plausible direct answers (3-8 words each) that answer your 
     
     const { 
       topic, durationMinutes, languageComplexity, numPeople, podcastStyle, 
-      podcastMood, language, selectedVoiceIds, templateCategory
+      podcastMood, language, selectedVoiceIds
     } = req.body;
+
+    // Only Daily Brief and Teach Me can be created (same rule as /api/podcasts/generate)
+    const resolvedTemplate = resolveNewPodcastTemplate(req.body.templateCategory);
+    if (!resolvedTemplate.ok) throw ApiErrors.badRequest(resolvedTemplate.message);
+    const templateCategory = resolvedTemplate.category;
     
     // Content moderation check
     const moderationResult = ContentModerationService.moderateTopic(topic);
@@ -2078,8 +2083,9 @@ Suggestions: 3 short plausible direct answers (3-8 words each) that answer your 
     const creditCost = durationMinutes * 0.1; // 0.1 credits per minute for premium
     
     // Plus plan daily minutes cap — checked before any credits are taken
+    // (Background job: the reservation expires after an hour rather than on completion.)
     if (userId) {
-      const cap = await checkUserDailyCap(userId, Number(durationMinutes) || 0, storage);
+      const cap = await reserveDailyMinutes(userId, Number(durationMinutes) || 0, storage);
       if (!cap.allowed) throw new ApiError(429, cap.message, 'DAILY_LIMIT');
     }
 
@@ -2205,10 +2211,9 @@ Suggestions: 3 short plausible direct answers (3-8 words each) that answer your 
 
     // Only Daily Brief and Teach Me are offered for new podcasts. A request with no
     // category defaults to Teach Me; an explicit retired category is refused.
-    if (rawTemplateCategory && !isTemplateEnabled(rawTemplateCategory)) {
-      throw ApiErrors.badRequest("This template is no longer available");
-    }
-    const requestedCategory: string = rawTemplateCategory || 'teachme';
+    const resolvedTemplate = resolveNewPodcastTemplate(rawTemplateCategory);
+    if (!resolvedTemplate.ok) throw ApiErrors.badRequest(resolvedTemplate.message);
+    const requestedCategory: string = resolvedTemplate.category;
 
     // Normalize templateCategory — unknown values fall back to 'custom' with a warning
     const validCategorySet = new Set<string>(VALID_TEMPLATE_CATEGORIES);
@@ -2516,9 +2521,11 @@ Suggestions: 3 short plausible direct answers (3-8 words each) that answer your 
     const creditsCost = pricingSummary.totalCredits;
 
     // Plus plan daily minutes cap — checked before any credits are taken
+    // Minutes stay reserved until this request ends (success or failure).
     if (userId) {
-      const cap = await checkUserDailyCap(userId, effectiveDurationForPricing, storage);
+      const cap = await reserveDailyMinutes(userId, effectiveDurationForPricing, storage);
       if (!cap.allowed) throw new ApiError(429, cap.message, 'DAILY_LIMIT');
+      res.on('close', cap.release);
     }
 
     // Skip credit deduction for unauthenticated users (free app mode)
@@ -5898,7 +5905,7 @@ ${episodeNumber > 1 && episodeNumber < totalEpisodes ? `Build on previous episod
       
       // Scheduled briefs research current news first (generatePodcast itself does not)
       const researched = ['news', 'teachme'].includes(templateCategory)
-        ? await buildResearchedTopic(topic, templateCategory, { durationMinutes })
+        ? await buildResearchedTopic(topic, templateCategory, { durationMinutes, required: params.requireResearch, timeFrame: params.timeFrame })
         : { topic, citations: [] as string[] };
 
       // Run podcast generation, title generation, and cover art in parallel
@@ -5965,10 +5972,15 @@ ${episodeNumber > 1 && episodeNumber < totalEpisodes ? `Build on previous episod
   startScheduler({
     generatePodcast: scheduledGenerate,
     // Shared daily editions: 5 minutes, one host, public, no owner, no credits.
-    generateEdition: async (topic, _category) => {
+    generateEdition: async (topic, _category, editionDate) => {
+      const longDate = new Date(`${editionDate}T12:00:00Z`).toLocaleDateString('en-AU', {
+        weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
+      });
       const podcast = await scheduledGenerate({
         userId: null,
-        topic,
+        topic: `${topic} for ${longDate}`,
+        requireResearch: true,
+        timeFrame: 'today',
         templateCategory: 'news',
         durationMinutes: EDITION_DURATION_MINUTES,
         languageComplexity: 6,

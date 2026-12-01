@@ -49,3 +49,30 @@ describe('checkUserDailyCap', () => {
     expect(getMinutesGeneratedSince).not.toHaveBeenCalled();
   });
 });
+
+import { reserveDailyMinutes, resetReservations } from './dailyCap';
+describe('reserveDailyMinutes', () => {
+  const deps = { getUser: async () => ({ subscriptionPlan: 'plus' }) as any, getMinutesGeneratedSince: async () => 0 };
+
+  it('counts in-flight generations so concurrent requests cannot exceed the cap', async () => {
+    resetReservations();
+    const first = await reserveDailyMinutes('u1', 15, deps);
+    const second = await reserveDailyMinutes('u1', 15, deps);
+    expect(first.allowed).toBe(true);
+    expect(second).toEqual({ allowed: false, message: "You've reached today's limit of 20 minutes. It resets at midnight." });
+  });
+
+  it('frees the minutes when the generation is released', async () => {
+    resetReservations();
+    const first = await reserveDailyMinutes('u1', 15, deps);
+    if (first.allowed) first.release();
+    expect((await reserveDailyMinutes('u1', 15, deps)).allowed).toBe(true);
+  });
+
+  it('does not reserve for uncapped plans', async () => {
+    resetReservations();
+    const legacy = { ...deps, getUser: async () => ({ subscriptionPlan: 'studio' }) as any };
+    await reserveDailyMinutes('u2', 500, legacy);
+    expect((await reserveDailyMinutes('u2', 500, legacy)).allowed).toBe(true);
+  });
+});

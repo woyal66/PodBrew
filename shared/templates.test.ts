@@ -17,3 +17,15 @@ describe('enabled templates', () => {
     expect(TEMPLATE_CATEGORIES).toHaveProperty('sports');
   });
 });
+
+import { resolveNewPodcastTemplate } from './schema';
+describe('resolveNewPodcastTemplate', () => {
+  it('defaults a missing category to teachme', () => {
+    expect(resolveNewPodcastTemplate(undefined)).toEqual({ ok: true, category: 'teachme' });
+    expect(resolveNewPodcastTemplate('')).toEqual({ ok: true, category: 'teachme' });
+  });
+  it('accepts enabled and refuses retired categories', () => {
+    expect(resolveNewPodcastTemplate('news')).toEqual({ ok: true, category: 'news' });
+    expect(resolveNewPodcastTemplate('medical')).toEqual({ ok: false, message: 'This template is no longer available' });
+  });
+});

@@ -1,4 +1,4 @@
-import { type GeneratedPodcast, type InsertGeneratedPodcast, generatedPodcasts, type User, type UpsertUser, users, type VoiceFavorite, type InsertVoiceFavorite, voiceFavorites, guestVoiceFavorites, type Playlist, type InsertPlaylist, playlists, type PlaylistItem, type InsertPlaylistItem, playlistItems, type PlaylistWithItems, type PodcastLike, type InsertPodcastLike, podcastLikes, type Comment, type InsertComment, comments, type CommentWithUser, type CommentVote, type InsertCommentVote, commentVotes, type PodcastEngagement, type InsertPodcastEngagement, podcastEngagement, type ShareEvent, type InsertShareEvent, shareEvents, type PodcastWithEngagement, type EnrichedPodcast, type ReactionType, type FavoriteTopic, type InsertFavoriteTopic, favoriteTopics, type NewsPreset, type InsertNewsPreset, newsPresets, type TeachmePreset, type InsertTeachmePreset, teachmePresets, type SyllabusEpisode, type PodcastShow, type InsertPodcastShow, podcastShows, type ShowEpisode, type InsertShowEpisode, showEpisodes, type GenerationMetricRecord, type GenerationStatsSummary, type PlaybackProgress, playbackProgress, dailyEditions, type DailyEdition, type InsertDailyEdition, type DailyEditionWithPodcast } from "@shared/schema";
+import { type GeneratedPodcast, type InsertGeneratedPodcast, generatedPodcasts, type User, type UpsertUser, users, type VoiceFavorite, type InsertVoiceFavorite, voiceFavorites, guestVoiceFavorites, type Playlist, type InsertPlaylist, playlists, type PlaylistItem, type InsertPlaylistItem, playlistItems, type PlaylistWithItems, type PodcastLike, type InsertPodcastLike, podcastLikes, type Comment, type InsertComment, comments, type CommentWithUser, type CommentVote, type InsertCommentVote, commentVotes, type PodcastEngagement, type InsertPodcastEngagement, podcastEngagement, type ShareEvent, type InsertShareEvent, shareEvents, type PodcastWithEngagement, type EnrichedPodcast, type ReactionType, type FavoriteTopic, type InsertFavoriteTopic, favoriteTopics, type NewsPreset, type InsertNewsPreset, newsPresets, type TeachmePreset, type InsertTeachmePreset, teachmePresets, type SyllabusEpisode, type PodcastShow, type InsertPodcastShow, podcastShows, type ShowEpisode, type InsertShowEpisode, showEpisodes, type GenerationMetricRecord, type GenerationStatsSummary, type PlaybackProgress, playbackProgress, dailyEditions, type DailyEditionWithPodcast } from "@shared/schema";
 import type { InferInsertModel, SQL } from "drizzle-orm";
 import { db } from "./db";
 import { parseDurationSeconds } from "./feed/rss";
@@ -71,7 +71,10 @@ const podcastMineColumns = {
 export interface IStorage {
   // Shared daily editions
   getEditionsForDate(date: string): Promise<DailyEditionWithPodcast[]>;
-  createDailyEdition(row: InsertDailyEdition): Promise<DailyEdition>;
+  /** Claim (category, date) before generating; returns the claim id, or null if already taken. */
+  claimDailyEdition(category: string, editionDate: string, staleBefore: Date): Promise<string | null>;
+  completeDailyEdition(claimId: string, podcastId: string): Promise<void>;
+  releaseDailyEdition(claimId: string): Promise<void>;
   getRecentEditions(categories: string[], sinceDays: number): Promise<DailyEditionWithPodcast[]>;
   setEditionCategories(userId: string, categories: string[]): Promise<void>;
 
@@ -392,12 +395,29 @@ export class DatabaseStorage implements IStorage {
       .innerJoin(generatedPodcasts, eq(dailyEditions.podcastId, generatedPodcasts.id))
       .where(eq(dailyEditions.editionDate, date))
       .orderBy(asc(dailyEditions.createdAt));
-    return rows.map((r) => ({ ...r.edition, podcast: r.podcast }));
+    return rows.map((r) => ({ ...r.edition, podcastId: r.podcast.id, podcast: r.podcast }));
   }
 
-  async createDailyEdition(row: InsertDailyEdition): Promise<DailyEdition> {
-    const [edition] = await db.insert(dailyEditions).values(row).returning();
-    return edition;
+  async claimDailyEdition(category: string, editionDate: string, staleBefore: Date): Promise<string | null> {
+    // Atomic: insert a claim, or take over an abandoned one (no podcast, older than staleBefore).
+    const [row] = await db
+      .insert(dailyEditions)
+      .values({ category, editionDate, podcastId: null })
+      .onConflictDoUpdate({
+        target: [dailyEditions.category, dailyEditions.editionDate],
+        set: { createdAt: new Date() },
+        setWhere: sql`${dailyEditions.podcastId} IS NULL AND ${dailyEditions.createdAt} < ${staleBefore}`,
+      })
+      .returning({ id: dailyEditions.id });
+    return row?.id ?? null;
+  }
+
+  async completeDailyEdition(claimId: string, podcastId: string): Promise<void> {
+    await db.update(dailyEditions).set({ podcastId, createdAt: new Date() }).where(eq(dailyEditions.id, claimId));
+  }
+
+  async releaseDailyEdition(claimId: string): Promise<void> {
+    await db.delete(dailyEditions).where(and(eq(dailyEditions.id, claimId), sql`${dailyEditions.podcastId} IS NULL`));
   }
 
   async getRecentEditions(categories: string[], sinceDays: number): Promise<DailyEditionWithPodcast[]> {
@@ -409,7 +429,7 @@ export class DatabaseStorage implements IStorage {
       .innerJoin(generatedPodcasts, eq(dailyEditions.podcastId, generatedPodcasts.id))
       .where(and(inArray(dailyEditions.category, categories), gte(dailyEditions.createdAt, since)))
       .orderBy(desc(dailyEditions.createdAt));
-    return rows.map((r) => ({ ...r.edition, podcast: r.podcast }));
+    return rows.map((r) => ({ ...r.edition, podcastId: r.podcast.id, podcast: r.podcast }));
   }
 
   async setEditionCategories(userId: string, categories: string[]): Promise<void> {

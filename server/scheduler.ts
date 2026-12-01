@@ -3,7 +3,7 @@ import { getUserCredits, checkAndDeductCreditsAtomic, InsufficientCreditsError, 
 import { podcastCleanupService } from "./services/PodcastCleanupService";
 import { resumePendingJobs, processJobBatch, getPendingJobs } from "./podcast/resumableGenerator";
 import { cleanupExpiredTrialPodcasts } from "./routes/trial";
-import { checkUserDailyCap } from "./billing/dailyCap";
+import { reserveDailyMinutes } from "./billing/dailyCap";
 import { runDueEditions } from "./editions/generateEditions";
 import type { EditionCategory } from "./editions/config";
 import type { NewsPreset, FavoriteTopic, TeachmePreset, SyllabusEpisode } from "@shared/schema";
@@ -19,7 +19,7 @@ let resumableGenInterval: NodeJS.Timeout | null = null;
 export interface SchedulerContext {
   generatePodcast: (params: GeneratePodcastParams) => Promise<any>;
   /** Generates one shared daily edition (public, no owner, no credits). */
-  generateEdition?: (topic: string, category: EditionCategory) => Promise<{ podcastId: string }>;
+  generateEdition?: (topic: string, category: EditionCategory, editionDate: string) => Promise<{ podcastId: string }>;
 }
 
 export interface GeneratePodcastParams {
@@ -38,6 +38,8 @@ export interface GeneratePodcastParams {
   previousScriptSummary?: string;
   creditCost: number; // Credits already deducted before generation
   musicStyle?: string; // Lyria 3 background music style
+  requireResearch?: boolean; // shared editions: fail (and retry later) rather than publish unresearched news
+  timeFrame?: string;
 }
 
 function getTimeInTimezone(timezone: string): { hours: number; minutes: number } {
@@ -139,12 +141,13 @@ async function runAutoGeneration(
   const creditCost = durationMinutes * 0.1;
   
   // Plus plan daily minutes cap — checked before any credits are taken
-  const cap = await checkUserDailyCap(userId, durationMinutes, storage);
+  const cap = await reserveDailyMinutes(userId, durationMinutes, storage);
   if (!cap.allowed) {
     console.log(`[Scheduler] User ${userId} is at the daily cap: ${cap.message}`);
     await storage.updateAutoGenerateStatus(preset.id, 'skipped', cap.message);
     return;
   }
+  const releaseCap = cap.release;
 
   try {
     // Deduct credits atomically BEFORE generation
@@ -153,9 +156,11 @@ async function runAutoGeneration(
   } catch (error: any) {
     if (error instanceof InsufficientCreditsError) {
       console.log(`[Scheduler] User ${userId} has insufficient credits: ${error.message}`);
+      releaseCap();
       await storage.updateAutoGenerateStatus(preset.id, 'insufficient_credits', error.message);
       return;
     }
+    releaseCap();
     throw error;
   }
 
@@ -179,7 +184,7 @@ async function runAutoGeneration(
       isPublic: preset.autoGeneratePublic ?? true,
       previousScriptSummary: preset.lastGeneratedScriptSummary || undefined,
       creditCost, // Pass the credit cost for podcast record
-    });
+    }).finally(releaseCap);
 
     console.log(`[Scheduler] Auto-generation completed for user ${userId}, credits deducted: ${creditCost.toFixed(1)}`);
     await storage.updateAutoGenerateStatus(preset.id, 'success');
@@ -279,12 +284,13 @@ async function runTeachMeAutoGeneration(
   const creditCost = durationMinutes * 0.1;
   
   // Plus plan daily minutes cap — checked before any credits are taken
-  const cap = await checkUserDailyCap(userId, durationMinutes, storage);
+  const cap = await reserveDailyMinutes(userId, durationMinutes, storage);
   if (!cap.allowed) {
     console.log(`[Scheduler] User ${userId} is at the daily cap for TeachMe: ${cap.message}`);
     await storage.updateTeachmeAutoGenerateStatus(preset.id, 'skipped', cap.message);
     return;
   }
+  const releaseCap = cap.release;
 
   try {
     // Deduct credits atomically BEFORE generation
@@ -293,9 +299,11 @@ async function runTeachMeAutoGeneration(
   } catch (error: any) {
     if (error instanceof InsufficientCreditsError) {
       console.log(`[Scheduler] User ${userId} has insufficient credits for TeachMe: ${error.message}`);
+      releaseCap();
       await storage.updateTeachmeAutoGenerateStatus(preset.id, 'insufficient_credits', error.message);
       return;
     }
+    releaseCap();
     throw error;
   }
 
@@ -326,7 +334,7 @@ This is part of a ${totalEpisodes}-episode educational course. Make sure to prov
       selectedVoiceIds: preset.selectedVoiceIds || [],
       isPublic: preset.autoGeneratePublic ?? true,
       creditCost, // Pass the credit cost for podcast record
-    });
+    }).finally(releaseCap);
 
     // Update syllabus with generated episode info using markTeachmeEpisodeGenerated
     await storage.markTeachmeEpisodeGenerated(preset.id, nextEpisode.episodeNumber, result.id);

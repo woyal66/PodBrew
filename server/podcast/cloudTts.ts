@@ -8,24 +8,24 @@ const PARALLEL_REQUESTS = 4;
 
 const byteLength = (s: string) => Buffer.byteLength(s, 'utf8');
 
-/** Pack pieces greedily, joined by a space, into chunks no larger than maxBytes. */
+/**
+ * Pack pieces (each keeping its own trailing whitespace) greedily into chunks whose
+ * trimmed size is at most maxBytes. Original spacing is preserved, so text without
+ * spaces (Japanese, Chinese) is not given any.
+ */
 function pack(pieces: string[], maxBytes: number, out: string[], splitLong: (piece: string) => string[]): void {
   let current = '';
+  const flush = () => { if (current.trim()) out.push(current.trim()); current = ''; };
   for (const piece of pieces) {
-    if (byteLength(piece) > maxBytes) {
-      if (current) { out.push(current); current = ''; }
-      out.push(...splitLong(piece));
+    if (byteLength(piece.trim()) > maxBytes) {
+      flush();
+      out.push(...splitLong(piece.trim()));
       continue;
     }
-    const candidate = current ? `${current} ${piece}` : piece;
-    if (byteLength(candidate) <= maxBytes) {
-      current = candidate;
-    } else {
-      out.push(current);
-      current = piece;
-    }
+    if (byteLength((current + piece).trim()) <= maxBytes) current += piece;
+    else { flush(); current = piece; }
   }
-  if (current) out.push(current);
+  flush();
 }
 
 /** Split a single word by whole characters (code points), never mid-character. */
@@ -40,16 +40,19 @@ function splitWordByChars(word: string, maxBytes: number): string[] {
   return out;
 }
 
+// A sentence ends at . ! ? … followed by whitespace, or at 。！？ (no space needed).
+const SENTENCE = /[^]*?(?:[.!?…]+(?:\s+|$)|[。！？]+\s*|$)/g;
+
 /**
  * Split text into chunks of at most maxBytes UTF-8 bytes, on sentence boundaries
  * where possible, then word boundaries for an over-long sentence.
  */
 export function splitByUtf8Bytes(text: string, maxBytes: number): string[] {
-  const sentences = text.trim().split(/(?<=[.!?…。！？])\s+/).map((s) => s.trim()).filter(Boolean);
+  const sentences = (text.trim().match(SENTENCE) ?? []).filter((s) => s.length > 0);
   const out: string[] = [];
   pack(sentences, maxBytes, out, (sentence) => {
     const words: string[] = [];
-    pack(sentence.split(/\s+/).filter(Boolean), maxBytes, words, (w) => splitWordByChars(w, maxBytes));
+    pack(sentence.match(/\S+\s*/g) ?? [], maxBytes, words, (w) => splitWordByChars(w, maxBytes));
     return words;
   });
   return out;

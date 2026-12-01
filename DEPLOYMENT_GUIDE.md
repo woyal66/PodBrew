@@ -4,6 +4,21 @@
 
 Your app is a full-stack Node.js app with a React frontend, Express backend, Neon PostgreSQL database, and Google Cloud Storage. Replit's free tier does not support custom domains or permanent deployments. To keep `podbrew.pro` alive without paying Replit forever, you need to export and self-host.
 
+## Before every deploy: update the production database
+
+New columns and tables (for example `users.feed_token`, `users.edition_categories` and
+`daily_editions`, added in December 2026) must exist in the production database
+**before** the new build starts, or every query that loads a user fails and nobody can
+sign in. Run this once per release from the Replit shell, where `DATABASE_URL` points
+at production:
+
+```bash
+npm run db:push
+```
+
+Then publish. Back up the database first (see "Database" below) if the push reports
+that it will drop or change existing columns.
+
 ## The Reality Check
 
 | Platform | Cost | Sleeps? | Custom Domain | Best For |

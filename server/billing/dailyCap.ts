@@ -43,3 +43,49 @@ export async function checkUserDailyCap(
   const minutesToday = await deps.getMinutesGeneratedSince(userId, startOfLocalDay(now, timezone));
   return checkDailyCap(plan, minutesToday, requestedMinutes);
 }
+
+// In-flight generations per user, counted against the cap until released (or
+// they expire, for background jobs that never report back).
+const RESERVATION_TTL_MS = 60 * 60_000;
+const reservations = new Map<string, Map<number, { minutes: number; expiresAt: number }>>();
+let nextReservationId = 1;
+
+export function resetReservations(): void {
+  reservations.clear();
+}
+
+function reservedMinutes(userId: string, now: number): number {
+  const mine = reservations.get(userId);
+  if (!mine) return 0;
+  let total = 0;
+  mine.forEach((r, id) => {
+    if (r.expiresAt <= now) mine.delete(id);
+    else total += r.minutes;
+  });
+  return total;
+}
+
+export type DailyReservation = { allowed: true; release: () => void } | { allowed: false; message: string };
+
+/**
+ * Apply the daily cap, counting saved podcasts plus generations still in flight,
+ * and hold the requested minutes until release() is called. Call release() when
+ * the generation finishes or fails (its podcast is then counted from the database).
+ */
+export async function reserveDailyMinutes(
+  userId: string,
+  requestedMinutes: number,
+  deps: Parameters<typeof checkUserDailyCap>[2],
+  now: Date = new Date(),
+  timezone: string = process.env.EDITIONS_TIMEZONE || 'Australia/Sydney',
+): Promise<DailyReservation> {
+  const plan = (await deps.getUser(userId))?.subscriptionPlan || 'free';
+  if (dailyCapMinutes(plan) === undefined) return { allowed: true, release: () => {} };
+  const saved = await deps.getMinutesGeneratedSince(userId, startOfLocalDay(now, timezone));
+  const result = checkDailyCap(plan, saved + reservedMinutes(userId, now.getTime()), requestedMinutes);
+  if (!result.allowed) return result;
+  const id = nextReservationId++;
+  if (!reservations.has(userId)) reservations.set(userId, new Map());
+  reservations.get(userId)!.set(id, { minutes: requestedMinutes, expiresAt: now.getTime() + RESERVATION_TTL_MS });
+  return { allowed: true, release: () => { reservations.get(userId)?.delete(id); } };
+}

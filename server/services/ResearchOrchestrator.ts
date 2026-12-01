@@ -279,9 +279,18 @@ export async function orchestrateResearch(
           stages[2].result = `${(research.content || '').split(/\s+/).length} words, ${(research.citations || []).length} citations`;
         }
       } catch (error) {
-        console.error('[ResearchOrchestrator] Perplexity research failed:', error);
-        stages[2].status = 'failed';
-        stages[2].result = 'Research unavailable';
+        console.error('[ResearchOrchestrator] Perplexity research failed, trying Gemini Search:', error);
+        try {
+          const research = await researchWithGeminiSearch(researchQuery, { timeFrame });
+          context.perplexityResearch = { content: research.content, citations: research.citations, query: researchQuery };
+          stages[2].status = 'completed';
+          stages[2].completedAt = Date.now();
+          stages[2].result = `${research.content.split(/\s+/).length} words, ${research.citations.length} citations (Gemini Search fallback)`;
+        } catch (fallbackError) {
+          console.error('[ResearchOrchestrator] Gemini Search fallback failed:', fallbackError);
+          stages[2].status = 'failed';
+          stages[2].result = 'Research unavailable';
+        }
       }
     } else {
       if (enablePerplexityResearch && !isPerplexityConfigured()) {

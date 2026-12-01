@@ -32,3 +32,23 @@ describe('buildResearchedTopic', () => {
     expect(result.topic).toBe('AI news');
   });
 });
+
+describe('buildResearchedTopic with required research', () => {
+  it('throws when research is required and comes back with 50 words or fewer', async () => {
+    const research = fakeResearch(words(10));
+    await expect(buildResearchedTopic('World news', 'news', { required: true }, { research: research as any }))
+      .rejects.toThrow('Research returned too little');
+  });
+
+  it('throws when research is required and fails', async () => {
+    const research = vi.fn().mockRejectedValue(new Error('down'));
+    await expect(buildResearchedTopic('World news', 'news', { required: true }, { research: research as any }))
+      .rejects.toThrow('down');
+  });
+
+  it('passes the time frame through to research', async () => {
+    const research = fakeResearch(words(60));
+    await buildResearchedTopic('World news', 'news', { required: true, timeFrame: 'today' }, { research: research as any });
+    expect(research.mock.calls[0][2].timeFrame).toBe('today');
+  });
+});

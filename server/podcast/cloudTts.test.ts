@@ -14,6 +14,17 @@ describe('splitByUtf8Bytes', () => {
     expect(chunks.join(' ')).not.toContain('�');
   });
 
+  it('splits space-free Japanese text on sentence punctuation', () => {
+    const text = '今日は良い天気です。明日は雨が降るでしょう。'.repeat(200);
+    const chunks = splitByUtf8Bytes(text, 4800);
+    expect(chunks.length).toBeGreaterThan(1);
+    for (const c of chunks) {
+      expect(Buffer.byteLength(c, 'utf8')).toBeLessThanOrEqual(4800);
+      expect(c.endsWith('。')).toBe(true);
+    }
+    expect(chunks.join('')).toBe(text);
+  });
+
   it('keeps sentences whole when they fit', () => {
     const chunks = splitByUtf8Bytes('One two three. Four five six. Seven eight nine.', 32);
     expect(chunks).toEqual(['One two three. Four five six.', 'Seven eight nine.']);
