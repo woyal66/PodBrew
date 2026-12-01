@@ -5,6 +5,7 @@ import { HeaderBrewingIndicator } from "@/components/HeaderBrewingIndicator";
 import { VoiceAssistant } from "@/components/voice-assistant";
 import { MorningBriefWidget } from "@/components/MorningBriefWidget";
 import { Button } from "@/components/ui/button";
+import { AccountButton } from "@/components/AccountButton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { 
   Sidebar, 
@@ -254,6 +255,7 @@ function MobileHeader() {
             </TooltipTrigger>
             <TooltipContent>Settings</TooltipContent>
           </Tooltip>
+          <AccountButton testIdPrefix="mobile" />
         </div>
       </div>
     </header>
@@ -293,6 +295,7 @@ function DesktopHeader() {
           </TooltipTrigger>
           <TooltipContent>Settings</TooltipContent>
         </Tooltip>
+        <AccountButton testIdPrefix="desktop" />
       </div>
     </header>
   );

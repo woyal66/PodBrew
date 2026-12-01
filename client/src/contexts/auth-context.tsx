@@ -1,6 +1,8 @@
-import { createContext, useContext, useEffect, useState, useRef } from "react";
+import { createContext, useContext, useEffect, useState, useRef, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
+import { AuthModal } from "@/components/auth-modal";
+import { signOut } from "@/lib/signOut";
 import type { TierRestrictions } from "@shared/schema";
 
 const PERSIST_TOKEN_KEY = "podbrew_auth_token";
@@ -22,6 +24,10 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
   refetchAuth: () => void;
+  /** Open the sign-in dialog, optionally explaining why sign-in is needed. */
+  openSignIn: (reason?: string) => void;
+  /** Sign out everywhere on this device and reload as a guest. */
+  signOut: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -156,6 +162,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const isAuthenticated = !!user;
   const isLoading = !sessionRestored || isQueryLoading;
 
+  const [signInOpen, setSignInOpen] = useState(false);
+  const [signInReason, setSignInReason] = useState<string | undefined>();
+  const openSignIn = useCallback((reason?: string) => {
+    setSignInReason(reason);
+    setSignInOpen(true);
+  }, []);
+  const handleSignOut = useCallback(async () => {
+    await signOut();
+    queryClient.clear();
+    window.location.assign("/");
+  }, []);
+
   return (
     <AuthContext.Provider
       value={{
@@ -163,9 +181,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isAuthenticated,
         isLoading,
         refetchAuth: refetch,
+        openSignIn,
+        signOut: handleSignOut,
       }}
     >
       {children}
+      <AuthModal open={signInOpen} onOpenChange={setSignInOpen} description={signInReason} />
     </AuthContext.Provider>
   );
 }

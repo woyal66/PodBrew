@@ -90,7 +90,7 @@ function CurrencySelector() {
 }
 
 export default function Pricing() {
-  const { user, isLoading } = useAuth();
+  const { user, openSignIn } = useAuth();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const { formatPrice } = useCurrency();
@@ -133,6 +133,10 @@ export default function Pricing() {
   });
 
   const handleSubscribe = (plan: string) => {
+    if (!user) {
+      openSignIn("Sign in or create a free account first, then you can upgrade to Plus.");
+      return;
+    }
     createCheckoutMutation.mutate(plan);
   };
 

@@ -181,7 +181,7 @@ export function AuthModal({
           <DialogDescription className="text-center text-xs sm:text-sm">
             {emphasizeFreeTrial
               ? "Get 3 FREE credits instantly. Create professional podcasts with AI voices, scripts, and cover art. Unlimited free listening. No credit card required!"
-              : (description || `${authMode === 'signup' ? 'Create an account' : 'Sign in'} to create podcasts and enjoy unlimited free listening`)}
+              : (description || `${authMode === 'signup' ? 'Create a free account' : 'Sign in'} to keep your podcasts, get your private car feed and choose your daily editions`)}
           </DialogDescription>
         </DialogHeader>
 
@@ -317,19 +317,19 @@ export function AuthModal({
             <ul className="space-y-1 sm:space-y-1.5 text-foreground/90">
               <li className="flex items-start gap-1.5 sm:gap-2">
                 <span className="text-primary font-bold">✓</span>
-                <span><strong>Unlimited Free Listening</strong> to all podcasts</span>
+                <span><strong>Daily news editions</strong> World, Business, Technology, Science and Sport</span>
               </li>
               <li className="flex items-start gap-1.5 sm:gap-2">
                 <span className="text-primary font-bold">✓</span>
-                <span><strong>3 Free credits</strong> (up to 15 min podcast)</span>
+                <span><strong>Private car feed</strong> for Apple Podcasts, Spotify, CarPlay and Android Auto</span>
               </li>
               <li className="flex items-start gap-1.5 sm:gap-2">
                 <span className="text-primary font-bold">✓</span>
-                <span><strong>All Voice Qualities</strong> & 8 Podcast Modes</span>
+                <span><strong>Free credits</strong> to make your own Daily Brief or Teach Me podcast</span>
               </li>
               <li className="flex items-start gap-1.5 sm:gap-2">
                 <span className="text-primary font-bold">✓</span>
-                <span><strong>AI Scripts & Cover Art</strong> - No card required</span>
+                <span><strong>Unlimited listening</strong> no card required</span>
               </li>
             </ul>
           </div>

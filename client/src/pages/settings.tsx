@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from "react";
 import { Helmet } from "react-helmet";
 import { 
+  LogIn,
+  LogOut,
   Settings as SettingsIcon, 
   Loader2, 
   Volume2, 
@@ -132,7 +134,7 @@ const pricingTiers = [
 
 export default function Settings() {
   const { toast } = useToast();
-  const { user } = useAuth();
+  const { user, openSignIn, signOut } = useAuth();
   const { currency, setCurrency, formatPrice } = useCurrency();
   const [, setLocation] = useLocation();
   const pricingScrollRef = useRef<HTMLDivElement>(null);
@@ -483,6 +485,43 @@ export default function Settings() {
 
             {/* Profile Tab - Cleaner Layout */}
             <TabsContent value="profile" className="space-y-4 min-w-0">
+              {/* Account: sign in (guests) or sign out (members) */}
+              {!user ? (
+                <Card className="p-4 md:p-5" data-testid="card-sign-in">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 shrink-0">
+                        <LogIn className="h-5 w-5 text-primary" />
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="text-base font-semibold">Sign in to PodBrew</h3>
+                        <p className="text-xs text-muted-foreground">
+                          Keep your podcasts, get a private car feed, choose your daily editions and upgrade to Plus.
+                        </p>
+                      </div>
+                    </div>
+                    <Button onClick={() => openSignIn()} className="shrink-0" data-testid="button-settings-sign-in">
+                      Sign in or create account
+                    </Button>
+                  </div>
+                </Card>
+              ) : (
+                <Card className="p-4 md:p-5" data-testid="card-account">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-base font-semibold">Account</h3>
+                      <p className="text-xs text-muted-foreground truncate" data-testid="text-account-email">
+                        Signed in{user.email ? ` as ${user.email}` : ""}
+                      </p>
+                    </div>
+                    <Button variant="outline" onClick={() => signOut()} className="shrink-0" data-testid="button-settings-sign-out">
+                      <LogOut className="h-4 w-4 mr-2" />
+                      Sign out
+                    </Button>
+                  </div>
+                </Card>
+              )}
+
               {/* Guest Profile Section - shown when not signed in */}
               {!user && (
                 <Card className="p-4 md:p-5" data-testid="card-guest-profile">
@@ -766,6 +805,16 @@ export default function Settings() {
               {/* Daily editions and the private car feed (signed-in users) */}
               {user && <EditionPreferences />}
               {user && <CarFeedCard />}
+              {!user && (
+                <Card className="p-4 flex flex-col sm:flex-row sm:items-center gap-3" data-testid="card-car-feed-sign-in">
+                  <p className="text-sm text-muted-foreground flex-1">
+                    Sign in to choose your daily editions and get a private feed for listening in the car.
+                  </p>
+                  <Button variant="outline" onClick={() => openSignIn("Sign in to choose your daily editions and get your private car feed.")} className="shrink-0">
+                    Sign in
+                  </Button>
+                </Card>
+              )}
 
               {/* Location Settings */}
               <Card className="divide-y divide-border/50" data-testid="card-location-settings">
