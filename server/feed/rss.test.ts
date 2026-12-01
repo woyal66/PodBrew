@@ -30,3 +30,14 @@ describe('buildRssXml', () => {
     expect(xml.indexOf('>new</guid>')).toBeLessThan(xml.indexOf('>old</guid>'));
   });
 });
+
+import { parseDurationSeconds } from './rss';
+describe('parseDurationSeconds', () => {
+  it('parses M:SS, H:MM:SS and plain seconds', () => {
+    expect(parseDurationSeconds('5:03')).toBe(303);
+    expect(parseDurationSeconds('1:00:05')).toBe(3605);
+    expect(parseDurationSeconds('302.6')).toBe(303);
+    expect(parseDurationSeconds('')).toBe(0);
+    expect(parseDurationSeconds(null)).toBe(0);
+  });
+});

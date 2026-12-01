@@ -336,7 +336,7 @@ export const SUBSCRIPTION_PLANS = {
     name: 'Free',
     credits: 2,
     price: 0,
-    features: ['2 credits/month', '18 min standard quality', 'Up to 3 hosts', 'Unlimited listening', 'All templates', 'Download & share'],
+    features: ['Daily news editions (World, Business, Technology, Science, Sport)', 'Private car feed', '2 credits/month for your own podcasts', 'Unlimited listening'],
   },
   starter: {
     id: 'starter',
@@ -374,6 +374,14 @@ export const SUBSCRIPTION_PLANS = {
     price: 29.95,
     features: ['150 credits/month', '1,500 min standard quality', 'Up to 5 hosts', 'Unlimited listening', 'All quality tiers', 'All templates', 'Download & share', 'Cloud storage', 'Priority generation', 'API access'],
   },
+  plus: {
+    id: 'plus',
+    name: 'Plus',
+    credits: 60,
+    price: 4.99,
+    personalMinutesPerDay: 20,
+    features: ['Daily news editions', 'Personal daily brief', 'Teach Me on any topic', 'Up to 20 new minutes a day', 'Private car feed (Apple Podcasts, Spotify, Android Auto, CarPlay)', 'Download & share'],
+  },
   enterprise: {
     id: 'enterprise',
     name: 'Enterprise',
@@ -384,6 +392,10 @@ export const SUBSCRIPTION_PLANS = {
 } as const;
 
 export type SubscriptionPlan = keyof typeof SUBSCRIPTION_PLANS;
+
+// Plans offered to new sign-ups. Existing subscribers keep their legacy plans.
+export const NEW_SIGNUP_PLANS = ['free', 'plus'] as const;
+export type NewSignupPlan = typeof NEW_SIGNUP_PLANS[number];
 
 export const TEMPLATE_CATEGORIES = {
   custom: {
@@ -979,6 +991,12 @@ export const DEFAULT_TIER_RESTRICTIONS: Record<SubscriptionPlan, TierRestriction
   professional: {
     maxDurationMinutes: 20,
     maxHosts: 5,
+    monthlyCredits: 999999,
+    allowedVoiceTiers: ['standard', 'premium', 'ultra', 'cinematic'],
+  },
+  plus: {
+    maxDurationMinutes: 20,
+    maxHosts: 2,
     monthlyCredits: 999999,
     allowedVoiceTiers: ['standard', 'premium', 'ultra', 'cinematic'],
   },

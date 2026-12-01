@@ -64,6 +64,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 
+// Free and Plus for new sign-ups; legacy tiers stay so existing subscribers see their plan.
 const pricingTiers = [
   {
     name: "Free",
@@ -77,6 +78,19 @@ const pricingTiers = [
     plan: "free",
     ctaText: "Current Plan",
     badge: null,
+  },
+  {
+    name: "Plus",
+    price: SUBSCRIPTION_PLANS.plus.price,
+    credits: SUBSCRIPTION_PLANS.plus.credits,
+    hours: `${SUBSCRIPTION_PLANS.plus.personalMinutesPerDay} min/day`,
+    hoursNumeric: 10,
+    description: "Your own daily brief and Teach Me",
+    features: SUBSCRIPTION_PLANS.plus.features,
+    highlighted: true,
+    plan: "plus",
+    ctaText: "Get Plus",
+    badge: "For the commute",
   },
   {
     name: "Starter",

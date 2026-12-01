@@ -58,6 +58,7 @@ import {
 import { buildResearchedTopic } from "./research/researchedTopic";
 import { EDITION_DURATION_MINUTES, EDITION_CATEGORIES, EDITION_CATEGORY_IDS, editionsConfig, type EditionCategory } from "./editions/config";
 import { editionDateFor } from "./editions/schedule";
+import { checkUserDailyCap } from "./billing/dailyCap";
 import { buildRssXml, parseDurationSeconds, type RssItem } from "./feed/rss";
 import { buildPersonalFeedItems, findFeedOwner, generateFeedToken, FEED_DAYS } from "./feed/personalFeed";
 
@@ -2076,6 +2077,12 @@ Suggestions: 3 short plausible direct answers (3-8 words each) that answer your 
     // Calculate credit cost
     const creditCost = durationMinutes * 0.1; // 0.1 credits per minute for premium
     
+    // Plus plan daily minutes cap — checked before any credits are taken
+    if (userId) {
+      const cap = await checkUserDailyCap(userId, Number(durationMinutes) || 0, storage);
+      if (!cap.allowed) throw new ApiError(429, cap.message, 'DAILY_LIMIT');
+    }
+
     // Skip credit deduction for unauthenticated users (free app mode)
     if (userId) {
       try {
@@ -2507,6 +2514,12 @@ Suggestions: 3 short plausible direct answers (3-8 words each) that answer your 
     }
     
     const creditsCost = pricingSummary.totalCredits;
+
+    // Plus plan daily minutes cap — checked before any credits are taken
+    if (userId) {
+      const cap = await checkUserDailyCap(userId, effectiveDurationForPricing, storage);
+      if (!cap.allowed) throw new ApiError(429, cap.message, 'DAILY_LIMIT');
+    }
 
     // Skip credit deduction for unauthenticated users (free app mode)
     if (userId) {
@@ -5266,10 +5279,13 @@ ${episodeNumber > 1 && episodeNumber < totalEpisodes ? `Build on previous episod
     studio: { priceId: process.env.STRIPE_PRICE_STUDIO, name: 'Studio', credits: 50, price: 1095 },
     pro: { priceId: process.env.STRIPE_PRICE_PRO, name: 'Pro', credits: 90, price: 1995 },
     professional: { priceId: process.env.STRIPE_PRICE_PROFESSIONAL, name: 'Professional', credits: 150, price: 2995 },
+    plus: { priceId: process.env.STRIPE_PRICE_PLUS, name: 'Plus', credits: 60, price: 499 },
   } as const;
 
-  // Validate plan name with Zod
-  const subscriptionPlanSchema = z.enum(['starter', 'creator', 'studio', 'pro', 'professional']);
+  // New checkouts can only buy Plus; the webhook still accepts every plan so
+  // existing subscribers on legacy plans keep renewing.
+  const checkoutPlanSchema = z.enum(['plus']);
+  const subscriptionPlanSchema = z.enum(['starter', 'creator', 'studio', 'pro', 'professional', 'plus']);
 
   // Create checkout session for subscription
   app.post("/api/stripe/create-checkout-session", isAuthenticated, async (req, res) => {
@@ -5279,7 +5295,7 @@ ${episodeNumber > 1 && episodeNumber < totalEpisodes ? `Build on previous episod
       }
 
       // Validate plan name server-side
-      const planValidation = subscriptionPlanSchema.safeParse(req.body.plan);
+      const planValidation = checkoutPlanSchema.safeParse(req.body.plan);
       if (!planValidation.success) {
         return res.status(400).json({ message: "Invalid subscription plan" });
       }
@@ -5288,6 +5304,9 @@ ${episodeNumber > 1 && episodeNumber < totalEpisodes ? `Build on previous episod
       const user = req.user!;
 
       const planDetails = SUBSCRIPTION_PLANS[plan];
+      if (!planDetails.priceId) {
+        return res.status(503).json({ message: `${planDetails.name} is not available yet (STRIPE_PRICE_PLUS is not set)` });
+      }
 
       // Create or get Stripe customer
       let customerId = user.stripeCustomerId;
@@ -5828,7 +5847,7 @@ ${episodeNumber > 1 && episodeNumber < totalEpisodes ? `Build on previous episod
 
   app.get("/api/feed", isAuthenticated, asyncHandler(async (req, res) => {
     const user = await storage.getUser((req as any).user.id);
-    if (!user) throw ApiErrors.notFound("User not found");
+    if (!user) throw ApiErrors.notFound("User");
     let token = user.feedToken;
     if (!token) {
       token = generateFeedToken();

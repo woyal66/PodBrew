@@ -3,6 +3,7 @@ import { getUserCredits, checkAndDeductCreditsAtomic, InsufficientCreditsError, 
 import { podcastCleanupService } from "./services/PodcastCleanupService";
 import { resumePendingJobs, processJobBatch, getPendingJobs } from "./podcast/resumableGenerator";
 import { cleanupExpiredTrialPodcasts } from "./routes/trial";
+import { checkUserDailyCap } from "./billing/dailyCap";
 import { runDueEditions } from "./editions/generateEditions";
 import type { EditionCategory } from "./editions/config";
 import type { NewsPreset, FavoriteTopic, TeachmePreset, SyllabusEpisode } from "@shared/schema";
@@ -137,6 +138,14 @@ async function runAutoGeneration(
   // Calculate credit cost (0.1 credits per minute for premium voices)
   const creditCost = durationMinutes * 0.1;
   
+  // Plus plan daily minutes cap — checked before any credits are taken
+  const cap = await checkUserDailyCap(userId, durationMinutes, storage);
+  if (!cap.allowed) {
+    console.log(`[Scheduler] User ${userId} is at the daily cap: ${cap.message}`);
+    await storage.updateAutoGenerateStatus(preset.id, 'skipped', cap.message);
+    return;
+  }
+
   try {
     // Deduct credits atomically BEFORE generation
     console.log(`[Scheduler] Deducting ${creditCost.toFixed(1)} credits from user ${userId}`);
@@ -269,6 +278,14 @@ async function runTeachMeAutoGeneration(
   // Calculate credit cost (0.1 credits per minute for premium voices)
   const creditCost = durationMinutes * 0.1;
   
+  // Plus plan daily minutes cap — checked before any credits are taken
+  const cap = await checkUserDailyCap(userId, durationMinutes, storage);
+  if (!cap.allowed) {
+    console.log(`[Scheduler] User ${userId} is at the daily cap for TeachMe: ${cap.message}`);
+    await storage.updateTeachmeAutoGenerateStatus(preset.id, 'skipped', cap.message);
+    return;
+  }
+
   try {
     // Deduct credits atomically BEFORE generation
     console.log(`[Scheduler] Deducting ${creditCost.toFixed(1)} credits from user ${userId} for TeachMe episode ${nextEpisode.episodeNumber}`);

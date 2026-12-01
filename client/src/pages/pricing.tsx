@@ -18,14 +18,14 @@ import { useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 
+// New sign-ups choose Free or Plus. Legacy plans keep working for existing subscribers.
 const pricingTiers = [
   {
     name: "Free",
     price: 0,
-    credits: 3,
-    hours: "15 min",
-    hoursNumeric: 0.25,
-    description: "Try PodBrew risk-free",
+    credits: SUBSCRIPTION_PLANS.free.credits,
+    hours: "20 min",
+    description: "Shared morning news, every day",
     features: SUBSCRIPTION_PLANS.free.features,
     highlighted: false,
     plan: "free",
@@ -33,70 +33,16 @@ const pricingTiers = [
     badge: null,
   },
   {
-    name: "Starter",
-    price: 1.50,
-    credits: 60,
-    hours: "1 hour",
-    hoursNumeric: 1,
-    description: "Limited time special offer",
-    features: SUBSCRIPTION_PLANS.starter.features,
+    name: "Plus",
+    price: SUBSCRIPTION_PLANS.plus.price,
+    credits: SUBSCRIPTION_PLANS.plus.credits,
+    hours: `${SUBSCRIPTION_PLANS.plus.personalMinutesPerDay} min/day`,
+    description: "Your own daily brief and Teach Me",
+    features: SUBSCRIPTION_PLANS.plus.features,
     highlighted: true,
-    plan: "starter",
-    ctaText: "Grab This Deal",
-    badge: "Limited Special",
-    isPromo: true,
-  },
-  {
-    name: "Creator",
-    price: 3.50,
-    credits: 30,
-    hours: "2.5 hours",
-    hoursNumeric: 2.5,
-    description: "Perfect for casual podcasters",
-    features: SUBSCRIPTION_PLANS.creator.features,
-    highlighted: false,
-    plan: "creator",
-    ctaText: "Get Started",
-    badge: null,
-  },
-  {
-    name: "Studio",
-    price: 10.95,
-    credits: 100,
-    hours: "8 hours",
-    hoursNumeric: 8,
-    description: "Best value for regular creators",
-    features: SUBSCRIPTION_PLANS.studio.features,
-    highlighted: false,
-    plan: "studio",
-    ctaText: "Start Creating",
-    badge: "Most Popular",
-  },
-  {
-    name: "Pro",
-    price: 19.95,
-    credits: 180,
-    hours: "15 hours",
-    hoursNumeric: 15,
-    description: "For serious podcasters",
-    features: SUBSCRIPTION_PLANS.pro.features,
-    highlighted: false,
-    plan: "pro",
-    ctaText: "Go Pro",
-    badge: "Best for Teams",
-  },
-  {
-    name: "Professional",
-    price: 29.95,
-    credits: 300,
-    hours: "25 hours",
-    hoursNumeric: 25,
-    description: "Unlimited creativity",
-    features: SUBSCRIPTION_PLANS.professional.features,
-    highlighted: false,
-    plan: "professional",
-    ctaText: "Unlock All",
-    badge: "Power User",
+    plan: "plus",
+    ctaText: "Get Plus",
+    badge: "For the commute",
   },
 ];
 
@@ -193,12 +139,12 @@ export default function Pricing() {
   return (
     <>
       <Helmet>
-        <title>Pricing - AI Podcast Plans from $3.50/mo | PodBrew</title>
-        <meta name="description" content="Choose the perfect PodBrew plan for your needs. Start free with 3 credits, or upgrade to Creator, Studio, Pro, or Professional for more podcast generation power." />
-        <meta property="og:title" content="Pricing - AI Podcast Plans from $3.50/mo | PodBrew" />
-        <meta property="og:description" content="Choose the perfect PodBrew plan. Start free or upgrade to Creator, Studio, Pro, or Professional for more podcast generation power." />
+        <title>Pricing - Free daily news podcasts, Plus from $4.99/mo | PodBrew</title>
+        <meta name="description" content="Free daily news editions for your commute, or PodBrew Plus for your own daily brief and Teach Me podcasts." />
+        <meta property="og:title" content="Pricing - Free daily news podcasts, Plus from $4.99/mo | PodBrew" />
+        <meta property="og:description" content="Free daily news editions for your commute, or PodBrew Plus for your own daily brief and Teach Me podcasts." />
         <meta property="og:url" content="https://podbrew.pro/pricing" />
-        <meta name="twitter:title" content="Pricing - AI Podcast Plans from $3.50/mo | PodBrew" />
+        <meta name="twitter:title" content="Pricing - Free daily news podcasts, Plus from $4.99/mo | PodBrew" />
         <meta name="twitter:description" content="Choose the perfect PodBrew plan. Start free or upgrade for more podcast generation power." />
         <link rel="canonical" href="https://podbrew.pro/pricing" />
       </Helmet>
@@ -219,7 +165,7 @@ export default function Pricing() {
                 Simple, Transparent Pricing
             </h1>
             <p className="text-sm sm:text-base md:text-lg text-muted-foreground px-2">
-              Create custom AI-powered podcasts — less than $1 per hour
+              Daily news and learning for your commute, hands-free in the car
             </p>
             
             {/* Trust Signals */}
@@ -243,7 +189,7 @@ export default function Pricing() {
 
       {/* Pricing Cards */}
       <div className="container mx-auto px-3 sm:px-4 py-8 md:py-16">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 md:gap-6 max-w-7xl mx-auto">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 md:gap-6 max-w-3xl mx-auto">
           {pricingTiers.map((tier) => (
             <Card
               key={tier.name}

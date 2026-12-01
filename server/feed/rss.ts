@@ -35,9 +35,14 @@ export function escapeXml(value: string): string {
     .replace(/'/g, '&apos;');
 }
 
-/** "MM:SS" or "HH:MM:SS" → seconds (0 when unparseable). */
+/** "MM:SS", "HH:MM:SS" or plain seconds → whole seconds (0 when unparseable). */
 export function parseDurationSeconds(duration: string | null | undefined): number {
-  const parts = String(duration ?? '').split(':').map((p) => parseInt(p, 10));
+  const raw = String(duration ?? '').trim();
+  if (raw && !raw.includes(':')) {
+    const seconds = Number(raw);
+    return Number.isFinite(seconds) ? Math.round(seconds) : 0;
+  }
+  const parts = raw.split(':').map((p) => parseInt(p, 10));
   if (parts.some((p) => Number.isNaN(p))) return 0;
   if (parts.length === 2) return parts[0] * 60 + parts[1];
   if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];

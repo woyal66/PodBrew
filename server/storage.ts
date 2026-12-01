@@ -1,6 +1,7 @@
 import { type GeneratedPodcast, type InsertGeneratedPodcast, generatedPodcasts, type User, type UpsertUser, users, type VoiceFavorite, type InsertVoiceFavorite, voiceFavorites, guestVoiceFavorites, type Playlist, type InsertPlaylist, playlists, type PlaylistItem, type InsertPlaylistItem, playlistItems, type PlaylistWithItems, type PodcastLike, type InsertPodcastLike, podcastLikes, type Comment, type InsertComment, comments, type CommentWithUser, type CommentVote, type InsertCommentVote, commentVotes, type PodcastEngagement, type InsertPodcastEngagement, podcastEngagement, type ShareEvent, type InsertShareEvent, shareEvents, type PodcastWithEngagement, type EnrichedPodcast, type ReactionType, type FavoriteTopic, type InsertFavoriteTopic, favoriteTopics, type NewsPreset, type InsertNewsPreset, newsPresets, type TeachmePreset, type InsertTeachmePreset, teachmePresets, type SyllabusEpisode, type PodcastShow, type InsertPodcastShow, podcastShows, type ShowEpisode, type InsertShowEpisode, showEpisodes, type GenerationMetricRecord, type GenerationStatsSummary, type PlaybackProgress, playbackProgress, dailyEditions, type DailyEdition, type InsertDailyEdition, type DailyEditionWithPodcast } from "@shared/schema";
 import type { InferInsertModel, SQL } from "drizzle-orm";
 import { db } from "./db";
+import { parseDurationSeconds } from "./feed/rss";
 import { desc, eq, and, isNotNull, sql, asc, or, inArray, lt, gte, count, ilike } from "drizzle-orm";
 
 // Some legacy podcast rows store the cover image as an inline base-64
@@ -78,6 +79,9 @@ export interface IStorage {
   getUserByFeedToken(token: string): Promise<User | undefined>;
   setFeedToken(userId: string, token: string): Promise<void>;
   getRecentUserPodcasts(userId: string, categories: string[], sinceDays: number): Promise<GeneratedPodcast[]>;
+
+  // Daily minutes cap (Plus plan)
+  getMinutesGeneratedSince(userId: string, since: Date): Promise<number>;
 
   // User operations for Replit Auth
   getUser(id: string): Promise<User | undefined>;
@@ -421,6 +425,14 @@ export class DatabaseStorage implements IStorage {
 
   async setFeedToken(userId: string, token: string): Promise<void> {
     await db.update(users).set({ feedToken: token, updatedAt: new Date() }).where(eq(users.id, userId));
+  }
+
+  async getMinutesGeneratedSince(userId: string, since: Date): Promise<number> {
+    const rows = await db
+      .select({ duration: generatedPodcasts.duration })
+      .from(generatedPodcasts)
+      .where(and(eq(generatedPodcasts.userId, userId), gte(generatedPodcasts.timestamp, since)));
+    return rows.reduce((total, r) => total + parseDurationSeconds(r.duration), 0) / 60;
   }
 
   async getRecentUserPodcasts(userId: string, categories: string[], sinceDays: number): Promise<GeneratedPodcast[]> {
