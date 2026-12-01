@@ -180,6 +180,9 @@ function sendShareHtml(res: Response, html: string): void {
 async function handleShareRoute(req: Request, res: Response, next: NextFunction) {
   const { id } = req.params as { id?: string };
   if (!id) return next();
+  // In development Vite must transform index.html (React refresh preamble), and
+  // link-preview tags only matter on the live site, so let Vite serve the page.
+  if (!isProd) return next();
 
   const template = loadTemplate();
   if (!template) return next();
