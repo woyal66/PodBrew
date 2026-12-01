@@ -11,7 +11,7 @@ import { MorningBriefWidget } from "@/components/MorningBriefWidget";
 import { SEOLandingSections } from "@/components/seo-landing-sections";
 import { DeepDiveForm } from "@/components/forms/DeepDiveForm";
 import { useToast } from "@/hooks/use-toast";
-import type { TemplateCategory } from "@shared/schema";
+import { ENABLED_TEMPLATES, type TemplateCategory } from "@shared/schema";
 
 const TAGLINES = [
   "Do you create the podcast, or does the podcast create you?",
@@ -31,12 +31,13 @@ const TAGLINES = [
   "The echo of your imagination.",
 ];
 
-const ALL_VALID_TEMPLATES: TemplateCategory[] = ['custom', 'news', 'documents', 'sports', 'teachme', 'events', 'stories', 'medical', 'deepdive'];
+// Only Daily Brief and Teach Me are offered for new podcasts
+const ALL_VALID_TEMPLATES: TemplateCategory[] = [...ENABLED_TEMPLATES];
 
 export default function Home() {
   const [tagline, setTagline] = useState("");
   const [location, setLocation] = useLocation();
-  const [selectedTemplate, setSelectedTemplate] = useState<TemplateCategory>('custom');
+  const [selectedTemplate, setSelectedTemplate] = useState<TemplateCategory>('news');
   const [regenerateParams, setRegenerateParams] = useState<any>(null);
   const [searchParams, setSearchParams] = useState(window.location.search);
   const generatorRef = useRef<HTMLDivElement>(null);

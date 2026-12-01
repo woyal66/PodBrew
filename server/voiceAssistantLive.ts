@@ -47,16 +47,8 @@ const FUNCTION_DECLARATIONS = [
         },
         templateCategory: {
           type: "STRING",
-          enum: [
-            "custom",
-            "news",
-            "sports",
-            "teachme",
-            "stories",
-            "documents",
-            "medical",
-            "events",
-          ],
+          enum: ["news", "teachme"],
+          description: "news for latest news or current events; teachme for learning about a topic (default)",
         },
         coHostPersonality: {
           type: "STRING",
@@ -147,7 +139,7 @@ Conversation guidelines:
 Style mapping hints:
 - "funny"/"comedy" → podcastMood: humorous
 - "serious"/"professional" → podcastStyle: executive-briefing, podcastMood: serious
-- "story"/"narrative" → podcastStyle: narrative, templateCategory: stories
+- "story"/"narrative" → podcastStyle: narrative
 - "news" → podcastStyle: news, templateCategory: news
 - "teach"/"learn"/"explain" → podcastStyle: tutor, templateCategory: teachme
 - "debate" → podcastStyle: debate

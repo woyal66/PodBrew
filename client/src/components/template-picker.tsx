@@ -1,4 +1,4 @@
-import { TEMPLATE_CATEGORIES, type TemplateCategory } from "@shared/schema";
+import { TEMPLATE_CATEGORIES, isTemplateEnabled, type TemplateCategory } from "@shared/schema";
 import { 
   Mic, 
   Newspaper, 
@@ -61,7 +61,7 @@ export function TemplatePicker({ selectedTemplate, onSelectTemplate, hiddenTempl
     <div className="mb-6 w-full overflow-x-auto scrollbar-hide">
       <div className="flex items-center gap-2 pb-2 min-w-0">
         {Object.entries(TEMPLATE_CATEGORIES)
-          .filter(([key]) => !hiddenTemplates.includes(key as TemplateCategory))
+          .filter(([key]) => isTemplateEnabled(key) && !hiddenTemplates.includes(key as TemplateCategory))
           .map(([key, template]) => {
             const IconComponent = iconMap[template.icon as keyof typeof iconMap];
             const isSelected = selectedTemplate === key;

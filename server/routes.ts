@@ -7,7 +7,7 @@ import { generatePodcastLegacy as generatePodcast } from "./podcast/simpleGenera
 import { generateOrGetCoverArt, generatePlaylistCoverArt } from "./services/CoverArtCache";
 import { ObjectStorageService } from "./objectStorage";
 import { z } from "zod";
-import { voiceIdSchema, voiceQualitySchema, VOICE_QUALITY_TIERS, voices, MUSIC_STYLE_IDS, type TimeFrame, type MusicStyleId, type SyllabusEpisode, type PodcastEngagement, type EnrichedPodcast, type GeneratedPodcast } from "@shared/schema";
+import { voiceIdSchema, voiceQualitySchema, VOICE_QUALITY_TIERS, voices, MUSIC_STYLE_IDS, type TimeFrame, type MusicStyleId, type SyllabusEpisode, type PodcastEngagement, type EnrichedPodcast, type GeneratedPodcast, isTemplateEnabled } from "@shared/schema";
 import { enhanceTopicWithContext, searchUpcomingEvents, type TrendingCategory } from "./perplexity";
 import { getTrendingTopicsCached } from "./services/TrendingCache";
 import { enhanceTopicWithContextCached } from "./services/ContextCache";
@@ -2196,12 +2196,19 @@ Suggestions: 3 short plausible direct answers (3-8 words each) that answer your 
       clientJobId
     } = parsedData;
 
+    // Only Daily Brief and Teach Me are offered for new podcasts. A request with no
+    // category defaults to Teach Me; an explicit retired category is refused.
+    if (rawTemplateCategory && !isTemplateEnabled(rawTemplateCategory)) {
+      throw ApiErrors.badRequest("This template is no longer available");
+    }
+    const requestedCategory: string = rawTemplateCategory || 'teachme';
+
     // Normalize templateCategory — unknown values fall back to 'custom' with a warning
     const validCategorySet = new Set<string>(VALID_TEMPLATE_CATEGORIES);
-    let templateCategory: string = validCategorySet.has(rawTemplateCategory) ? rawTemplateCategory : 'custom';
-    if (templateCategory !== rawTemplateCategory) {
+    let templateCategory: string = validCategorySet.has(requestedCategory) ? requestedCategory : 'custom';
+    if (templateCategory !== requestedCategory) {
       logger.warn('[Generation] Unknown templateCategory normalized to custom', {
-        received: rawTemplateCategory,
+        received: requestedCategory,
         normalized: 'custom',
       });
     }
@@ -6001,6 +6008,10 @@ ${episodeNumber > 1 && episodeNumber < totalEpisodes ? `Build on previous episod
 
     const { topic, sourceUrl, documentId } = schema.parse(req.body);
     const userId = (req as any).user?.id as string;
+
+    if (!isTemplateEnabled('deepdive')) {
+      throw ApiErrors.badRequest("This template is no longer available");
+    }
 
     if (!isNotebookLMEnabled()) {
       throw ApiErrors.badRequest(

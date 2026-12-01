@@ -453,6 +453,14 @@ export const TEMPLATE_CATEGORIES = {
 
 export type TemplateCategory = keyof typeof TEMPLATE_CATEGORIES;
 
+// Templates offered for new podcasts. Other categories stay in TEMPLATE_CATEGORIES
+// so existing podcasts still render and play.
+export const ENABLED_TEMPLATES = ['news', 'teachme'] as const;
+export type EnabledTemplate = typeof ENABLED_TEMPLATES[number];
+export function isTemplateEnabled(category: string): category is EnabledTemplate {
+  return (ENABLED_TEMPLATES as readonly string[]).includes(category);
+}
+
 export const templateCategorySchema = z.enum([
   'custom',
   'news',

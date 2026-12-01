@@ -1,7 +1,7 @@
 import { type LucideIcon, Globe, Trophy, Calendar, BookOpen, Stethoscope, FileText, BookMarked, Mic } from "lucide-react";
 
 export interface TemplateFormConfig {
-  templateId: 'custom' | 'news' | 'sports' | 'events' | 'teachme' | 'medical' | 'documents' | 'stories';
+  templateId: 'custom' | 'news' | 'sports' | 'events' | 'teachme' | 'documents' | 'stories';
   
   // Topic section
   topicLabel: string;
@@ -136,27 +136,6 @@ export const teachMeTemplateConfig: TemplateFormConfig = {
   showLocationToggle: false,
 };
 
-// Medical Template Configuration
-export const medicalTemplateConfig: TemplateFormConfig = {
-  templateId: 'medical',
-  topicLabel: 'Medical Topic or Condition',
-  topicDescription: 'Enter a medical condition, treatment, or health topic to explore.',
-  topicPlaceholder: "Enter medical topic (e.g., 'diabetes management', 'cardiovascular health')",
-  topicIcon: Stethoscope,
-  topicTestId: 'input-medical-topic',
-  submitButtonText: 'Brew Medical Brief',
-  submitButtonGeneratingText: 'Brewing Medical...',
-  styleOptions: [
-    { value: "overview", label: "Overview", description: "General introduction" },
-    { value: "symptoms", label: "Symptoms & Diagnosis", description: "Signs and identification" },
-    { value: "treatment", label: "Treatment Options", description: "Management approaches" },
-    { value: "prevention", label: "Prevention", description: "Risk reduction strategies" },
-  ],
-  showPodcastStyle: false,
-  showTimeFrame: false,
-  showLocationToggle: false,
-};
-
 // Documents Template Configuration
 export const documentsTemplateConfig: TemplateFormConfig = {
   templateId: 'documents',
@@ -200,7 +179,6 @@ export const TEMPLATE_CONFIGS: Record<string, TemplateFormConfig> = {
   sports: sportsTemplateConfig,
   events: eventsTemplateConfig,
   teachme: teachMeTemplateConfig,
-  medical: medicalTemplateConfig,
   documents: documentsTemplateConfig,
   stories: storiesTemplateConfig,
 };
